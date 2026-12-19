@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AeroLab Docking Demo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1220;color:#e7eefb;font:16px system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:24px}h1{margin:0 0 5px;font-size:27px}
+p{color:#a6b8cf;margin:0 0 16px}canvas{display:block;width:100%;height:clamp(300px,55vh,600px);background:#080f1d;border:1px solid #30445e;border-radius:14px;touch-action:none}
+.controls,.metrics{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+button,select{font:inherit;color:inherit;background:#20334c;border:1px solid #3c5471;border-radius:8px;padding:9px 17px;cursor:pointer}
+button:first-child{background:#80d9b5;color:#09241b;font-weight:700}
+.metric{flex:1;min-width:120px;background:#142238;border:1px solid #293e59;border-radius:10px;padding:12px}
+small{display:block;color:#9fb1ca}.value{font-size:21px;font-variant-numeric:tabular-nums;font-weight:600}
+.note{font-size:13px;margin-top:15px}
+</style>
+<main>
+<h1>AeroLab · CubeSat docking</h1>
+<p>Interactive 3D zero-gravity demonstration. Drag the scene to orbit.</p>
+<canvas id="scene" aria-label="3D spacecraft docking visualization"></canvas>
+<div class="controls">
+<button id="play">Play</button><button id="reset">Reset</button>
+<label>Speed <select id="speed"><option>1×</option><option selected>4×</option><option>8×</option></select></label>
+</div>
+<div class="metrics">
+<div class="metric"><small>Phase</small><div class="value" id="phase"></div></div>
+<div class="metric"><small>Port distance</small><div class="value" id="distance"></div></div>
+<div class="metric"><small>Time</small><div class="value" id="time"></div></div>
+<div class="metric"><small>Thrust</small><div class="value" id="thrust"></div></div>
+</div>
+<p class="note">Standalone browser simulation using the docking controller equations. This demo does not run NVIDIA Isaac Sim or the Python extension.</p>
+</main>
+<script>
+// Browser demonstration of the staged docking controller. Units are SI.
+(function (root) {
+  const add = (a,b) => a.map((v,i)=>v+b[i]);
+  const sub = (a,b) => a.map((v,i)=>v-b[i]);
+  const mul = (a,s) => a.map(v=>v*s);
+  const dot = (a,b) => a.reduce((s,v,i)=>s+v*b[i],0);
+  const norm = a => Math.sqrt(dot(a,a));
+  const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const limit = (a,n) => mul(a,Math.min(1,n/Math.max(norm(a),1e-12)));
+  const qmul = (a,b) => {
+    const v=add(add(mul(b.slice(0,3),a[3]),mul(a.slice(0,3),b[3])),cross(a,b));
+    return [...v,a[3]*b[3]-dot(a.slice(0,3),b.slice(0,3))];
+  };
+  const conj = q => [-q[0],-q[1],-q[2],q[3]];
+  const rotate = (q,v) => qmul(qmul(q,[...v,0]),conj(q)).slice(0,3);
+  const exp = v => {
+    const n=norm(v);
+    return n<1e-12 ? [0,0,0,1] : [...mul(v,Math.sin(n/2)/n),Math.cos(n/2)];
+  };
+  const log = q => {
+    if(q[3]<0) q=mul(q,-1);
+    const v=q.slice(0,3), n=norm(v);
+    return n<1e-12 ? mul(v,2) : mul(v,2*Math.atan2(n,q[3])/n);
+  };
+  class DockingSim {
+    constructor() { this.reset(); }
+    reset() {
+      this.p=[7,1.5,0.8]; this.v=[0,0,0];
+      this.q=exp([0.25,-0.2,0.6]); this.w=[0,0,0];
+      this.time=0; this.phase="ALIGN"; this.standoff=3; this.capture=0;
+      this.distance=0; this.thrust=0; this.angle=0;
+      this.updateMetrics();
+    }
+    updateMetrics() {
+      this.tip=add(this.p,rotate(this.q,[0.25,0,0]));
+      this.port=[0.5,0,0];
+      this.distance=norm(sub(this.tip,this.port));
+      this.angle=norm(log(qmul([0,0,1,0],conj(this.q))));
+    }
+    step(dt) {
+      if(!(dt>0 && dt<=0.05)) throw Error("Use a timestep between 0 and 0.05 s");
+      this.updateMetrics();
+      const desiredQ=[0,0,1,0];
+      const err=log(qmul(desiredQ,conj(this.q)));
+      const tipV=add(this.v,cross(this.w,rotate(this.q,[0.25,0,0])));
+      const stage=[3.75,0,0];
+      if(this.phase==="ALIGN" && norm(sub(stage,this.p))<0.12 &&
+          this.angle<0.08 && norm(tipV)<0.08) this.phase="APPROACH";
+      if(this.phase==="APPROACH") {
+        if(this.angle<0.15) this.standoff=Math.max(0,this.standoff-0.12*dt);
+        if(this.distance<0.04 && norm(tipV)<0.05 && this.angle<0.08) {
+          this.capture+=dt;
+          if(this.capture>=0.5) this.phase="SOFT DOCK";
+        } else this.capture=0;
+      }
+      const offset=this.phase==="ALIGN"?3:this.standoff;
+      const goal=[0.75+offset,0,0];
+      const feed=this.phase==="APPROACH" && this.standoff>0 && this.angle<0.15 ? [-0.12,0,0] : [0,0,0];
+      const accel=limit(add(mul(sub(goal,this.p),0.35),mul(sub(feed,this.v),0.9)),0.5);
+      const fb=rotate(conj(this.q),mul(accel,4));
+      const tb=rotate(conj(this.q),limit(add(mul(err,0.08),mul(this.w,-0.08)),0.2));
+      // Independent centerline nozzles and torque couples, matching Python.
+      const clamp=(v,n)=>Math.max(-n,Math.min(n,v));
+      const force=rotate(this.q,fb.map(v=>clamp(v,0.15)));
+      const torque=rotate(this.q,tb.map(v=>clamp(v,0.045)));
+      this.thrust=norm(force);
+      this.v=add(this.v,mul(force,dt/4));
+      this.p=add(this.p,mul(this.v,dt));
+      // Spherical inertia model, 0.04 kg m².
+      this.w=add(this.w,mul(torque,dt/0.04));
+      this.q=qmul(exp(mul(this.w,dt)),this.q);
+      this.q=mul(this.q,1/norm(this.q));
+      this.time+=dt;
+      this.updateMetrics();
+    }
+  }
+  if(typeof module!=="undefined" && module.exports) module.exports={DockingSim,add,sub,mul,dot,norm,cross,rotate};
+  else root.AeroPhysics={DockingSim,add,sub,mul,dot,norm,cross,rotate};
+})(globalThis);
+
+</script>
+<script>
+const {DockingSim,add,sub,mul,dot,cross,norm,rotate}=AeroPhysics;
+const sim=new DockingSim(), canvas=document.querySelector("#scene"), ctx=canvas.getContext("2d");
+let playing=false, yaw=-0.55, pitch=0.45, last=0, accumulator=0, trail=[], drag=null;
+const el=id=>document.getElementById(id);
+el("play").onclick=()=>{playing=!playing;el("play").textContent=playing?"Pause":"Play"};
+el("reset").onclick=()=>{sim.reset();trail=[];accumulator=0;playing=false;el("play").textContent="Play"};
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(drag){yaw+=(e.clientX-drag[0])*0.008;pitch=Math.max(-1.3,Math.min(1.3,pitch+(e.clientY-drag[1])*0.008));drag=[e.clientX,e.clientY]}};
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,dpr=devicePixelRatio||1;
+ if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ const view=[Math.cos(pitch)*Math.sin(yaw),-Math.cos(pitch)*Math.cos(yaw),Math.sin(pitch)];
+ const right=[Math.cos(yaw),Math.sin(yaw),0], up=cross(view,right);
+ const focus=[3,0,0], scale=Math.min(w/11,h/6);
+ function project(p){let v=sub(p,focus),z=dot(v,view),s=12/(12-z);return [w/2+dot(v,right)*scale*s,h/2-dot(v,up)*scale*s,z]}
+ function line(a,b,color,width=1){let p=project(a),q=project(b);ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()}
+ function label(p,t,c){let v=project(p);ctx.fillStyle=c;ctx.font="13px system-ui";ctx.fillText(t,v[0]+8,v[1]-9)}
+ for(let i=-5;i<=10;i++){line([i,-5,-1.2],[i,5,-1.2],"#182b40");line([-5,i,-1.2],[10,i,-1.2],"#182b40")}
+ line([0,0,0],[3.5,0,0],"#56708d",1.5);
+ for(let i=1;i<trail.length;i++)line(trail[i-1],trail[i],"#4cbea5",1.5);
+ let faces=[];
+ function box(center,q,size,colors){
+   let pts=[];
+   for(let i=0;i<8;i++)pts.push(add(center,rotate(q,[((i&1)?1:-1)*size[0]/2,((i&2)?1:-1)*size[1]/2,((i&4)?1:-1)*size[2]/2])));
+   [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]].forEach((f,i)=>{
+     let p=f.map(k=>project(pts[k]));faces.push({p,z:p.reduce((s,v)=>s+v[2],0)/4,c:colors[i%colors.length]});
+   });
+ }
+ const id=[0,0,0,1];
+ box([0,0,0],id,[1,1,1],["#a3864f","#d4b774","#987442","#c7a05a"]);
+ box([0,0,0],id,[0.22,3.4,0.08],["#254d91","#386ab1","#1c407b"]);
+ box(sim.p,sim.q,[0.5,0.5,0.5],["#4d9a9c","#72ccc3","#39797e","#56b2ad"]);
+ box(add(sim.p,rotate(sim.q,[0.27,0,0])),sim.q,[0.12,0.16,0.16],["#a7f1dd","#65cdb2"]);
+ faces.sort((a,b)=>a.z-b.z).forEach(f=>{ctx.beginPath();f.p.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=f.c;ctx.fill();ctx.strokeStyle="#102139";ctx.lineWidth=1;ctx.stroke()});
+ let port=project(sim.port);ctx.beginPath();ctx.arc(port[0],port[1],4,0,Math.PI*2);ctx.fillStyle="#ffcf70";ctx.fill();
+ label([0,0,0.7],"Target satellite","#f0d499");label(add(sim.p,[0,0,0.35]),"Chaser","#95e9ce");
+}
+function frame(now){
+ const elapsed=last?Math.min((now-last)/1000,0.08):0;last=now;
+ if(playing){accumulator+=elapsed*parseInt(el("speed").value);while(accumulator>=1/120){sim.step(1/120);accumulator-=1/120;if(Math.floor(sim.time*10)>trail.length)trail.push([...sim.p])}}
+ el("phase").textContent=sim.phase;el("distance").textContent=sim.distance.toFixed(2)+" m";
+ el("time").textContent=sim.time.toFixed(1)+" s";el("thrust").textContent=sim.thrust.toFixed(3)+" N";
+ draw();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>

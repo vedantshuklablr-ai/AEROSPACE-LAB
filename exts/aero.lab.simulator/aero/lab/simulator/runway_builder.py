@@ -1,6 +1,7 @@
 """Procedural airfield, lighting, apron and tower."""
 from pxr import Gf, UsdGeom, UsdLux
 from .usd_utils import ROOT, box, cylinder, xform
+from .twin_materials import physics_material, bind_physics
 
 AIRFIELD = ROOT + "/Airfield"
 
@@ -8,7 +9,8 @@ AIRFIELD = ROOT + "/Airfield"
 def build(stage):
     a = AIRFIELD
     # One continuous collider supports the factory, taxiway and runway.
-    box(stage, a+"/Ground", (0, 15, -.55), (340, 190, 1), "grass", collision=True)
+    ground = box(stage, a+"/Ground", (0, 15, -.55), (340, 190, 1), "grass", collision=True)
+    bind_physics(ground.GetPrim(), physics_material(stage, "Airfield", .75, .6))
     box(stage, a+"/Runway", (0, 0, -.025), (120, 14, .05), "asphalt")
     for side, y in enumerate((-6.6, 6.6)):
         box(stage, a+f"/Edge{side}", (0, y, .012), (118, .16, .02), "white")

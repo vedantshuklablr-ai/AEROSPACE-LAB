@@ -1,6 +1,8 @@
 """Procedural civilian aircraft. Local +X is forward and +Z is up."""
 from pxr import Gf, UsdGeom, UsdPhysics
 from .usd_utils import ROOT, box, cylinder, mesh, prism, xform
+from .controllers.flight_physics import AIRFRAMES, diagonal_inertia
+from .twin_materials import physics_material, bind_physics
 
 FLEET = ("Jet Trainer", "Twin-Prop", "eVTOL")
 AIRCRAFT = ROOT + "/Fleet/Selected"
@@ -66,15 +68,23 @@ def model(stage, path, kind, position=(0, 0, 1.15), rigid=False):
             box(stage, path + f"/Tilt{i}/Rotor/Blade", (0, 0, 0), (1.8, .12, .04), "dark")
     if rigid:
         UsdPhysics.RigidBodyAPI.Apply(root.GetPrim())
-        UsdPhysics.MassAPI.Apply(root.GetPrim()).CreateMassAttr(
-            {"Jet Trainer": 900.0, "Twin-Prop": 1400.0, "eVTOL": 750.0}[kind])
+        mass = UsdPhysics.MassAPI.Apply(root.GetPrim())
+        mass.CreateMassAttr(AIRFRAMES[kind]["mass"])
+        mass.CreateDiagonalInertiaAttr(Gf.Vec3f(*diagonal_inertia(kind)))
+        mass.CreateCenterOfMassAttr(Gf.Vec3f(0, 0, 0))
         # Invisible convex proxies keep collision cost low.
         for name, pos, size in (
             ("Hull", (0, 0, 0), (length*.8, radius*1.5, radius*1.5)),
-            ("Gear", (0, 0, -1.10), (4.2, 2.2, .10)),
         ):
             proxy = box(stage, path + "/Collision" + name, pos, size, "dark", collision=True)
             UsdGeom.Imageable(proxy.GetPrim()).MakeInvisible()
+        tire = physics_material(stage, "Tire", .8, .65)
+        for i, (x, y) in enumerate(((2.1, 0), (-1.3, -1.1), (-1.3, 1.1))):
+            wheel = cylinder(stage, path+f"/WheelCollider{i}", (x, y, -1.02),
+                             .17, .13, "dark", "Y")
+            UsdPhysics.CollisionAPI.Apply(wheel.GetPrim())
+            bind_physics(wheel.GetPrim(), tire)
+            UsdGeom.Imageable(wheel.GetPrim()).MakeInvisible()
         for name, pos in (("Chase", (-12, -6, 5)), ("Cockpit", (2.3, 0, .95))):
             cam = UsdGeom.Camera.Define(stage, path + "/Cameras/" + name)
             cam.AddTranslateOp().Set(Gf.Vec3d(*pos))

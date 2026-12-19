@@ -1,5 +1,33 @@
 # AeroLab Simulator
 
+## Digital twin and synthetic sensors
+
+This update targets Isaac Sim 6.x with RTX rendering, Replicator and the
+`isaacsim.sensors.experimental.rtx` / `isaacsim.sensors.rtx.nodes` extensions.
+The physics estimates use equivalent-box inertia, tire/airfield friction,
+quasi-steady lift and drag, and a decaying crosswind. They require calibration
+against measured airframe and wheel data. Wheels are fixed collision proxies.
+
+1. Stop the timeline. Build Factory + Airfield and spawn an aircraft.
+2. Under Digital Twin Sensors, toggle Chase RGB, Cockpit RGB and RTX LiDAR.
+   Create LiDAR while stopped. Enable IMU for body-frame specific force,
+   angular velocity and attitude.
+3. Play the timeline and select Auto Mission or Manual. Crosswind Gust
+   introduces a transient lateral wind.
+4. Start CSV Recording for physics telemetry. CSVs are written to
+   `demo_logs/` under the extension root. Set `AEROLAB_LOG_DIR` to use a
+   different writable directory.
+5. Enable Labeled Capture with at least one RGB camera enabled. Each rendered
+   update writes RGB PNGs, segmentation arrays, available LiDAR points and
+   JSON metadata to `demo_logs/snapshots/<session>/<frame>/`. The JSON includes
+   semantic ID mappings, IMU and telemetry. Disable capture to stop writing.
+
+Rendering and physics use different clocks. Snapshots contain the latest
+available render products and physics readings, so they are not guaranteed
+to be hardware-synchronized. RTX sensors require a playing timeline and
+supported renderer. Capturing every frame can consume substantial disk space.
+These integrations require live validation in Isaac Sim.
+
 Procedural Isaac Sim operations extension with a high-bay factory, assembly
 animation, runway, tower, taxiways and three civilian aircraft models. The
 previous UAV, CubeSat docking and CSV controls remain available in the panel.

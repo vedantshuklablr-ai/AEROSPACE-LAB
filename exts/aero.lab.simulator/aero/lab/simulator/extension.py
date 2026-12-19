@@ -11,6 +11,9 @@ from .legacy_extension import AeroLabExtension as LegacyExtension
 from . import aircraft_builder, factory_builder, runway_builder
 from .controllers.aircraft_controller import AircraftController
 from .controllers.factory_ops import FactoryOps
+from .sensors.imu import SimulatedIMU
+from .sensors.synthetic import SyntheticSensors
+from .sensors.labels import label_tree
 from .usd_utils import ROOT, camera, xform
 
 OWNER = "aero.lab.simulator.operations"
@@ -19,6 +22,11 @@ OWNER = "aero.lab.simulator.operations"
 class AeroLabExtension(LegacyExtension):
     def on_startup(self, ext_id):
         self.aircraft = AircraftController()
+        self.imu = SimulatedIMU()
+        self.imu_enabled = True
+        self.sensors = SyntheticSensors(self._log_directory())
+        self.sensor_status = "Sensors idle"
+        self.sensor_models = {}
         self.factory = FactoryOps()
         self.air_sim = self.air_body = None
         self.kind = aircraft_builder.FLEET[0]
@@ -34,6 +42,12 @@ class AeroLabExtension(LegacyExtension):
         super().on_startup(ext_id)
         self.active = None
         self.status = "Build Factory + Airfield to begin"
+
+    @staticmethod
+    def _log_directory():
+        import os
+        from pathlib import Path
+        return Path(os.environ.get("AEROLAB_LOG_DIR", Path(__file__).resolve().parents[4]/"demo_logs"))
 
     def _build_panel(self):
         self.window.width = 440
@@ -73,6 +87,19 @@ class AeroLabExtension(LegacyExtension):
                             ui.Label(name, width=140)
                             self.air_models[name] = ui.StringField(read_only=True).model
                     ui.Separator(height=8)
+                    ui.Label("Digital Twin Sensors", height=22)
+                    with ui.HStack(height=28, spacing=4):
+                        ui.Button("Chase RGB", clicked_fn=lambda: self._toggle_sensor("Chase"))
+                        ui.Button("Cockpit RGB", clicked_fn=lambda: self._toggle_sensor("Cockpit"))
+                        ui.Button("RTX LiDAR", clicked_fn=lambda: self._toggle_sensor("lidar"))
+                    with ui.HStack(height=28, spacing=4):
+                        ui.Button("Toggle IMU", clicked_fn=lambda: self._toggle_sensor("imu"))
+                        ui.Button("Labeled Capture", clicked_fn=lambda: self._toggle_sensor("capture"))
+                    for name in ("Sensor status", "IMU specific force", "LiDAR points", "Capture"):
+                        with ui.HStack(height=23):
+                            ui.Label(name, width=140)
+                            self.sensor_models[name] = ui.StringField(read_only=True).model
+                    ui.Separator(height=8)
                     ui.Label("UAV / CubeSat controls", height=22)
                     with ui.HStack(height=26, spacing=4):
                         ui.Button("UAV Auto", clicked_fn=lambda: self._mode("AUTONOMOUS"))
@@ -96,7 +123,8 @@ class AeroLabExtension(LegacyExtension):
         stage = self.context.get_stage()
         if stage is None:
             raise RuntimeError("Open a USD stage first")
-        if abs(UsdGeom.GetStageMetersPerUnit(stage)-1) > 1e-6 or +                UsdGeom.GetStageUpAxis(stage) != UsdGeom.Tokens.z:
+        if (abs(UsdGeom.GetStageMetersPerUnit(stage)-1) > 1e-6 or
+                UsdGeom.GetStageUpAxis(stage) != UsdGeom.Tokens.z):
             raise RuntimeError("Use a Z-up stage with metersPerUnit = 1")
         return stage
 
@@ -128,6 +156,8 @@ class AeroLabExtension(LegacyExtension):
                 raise RuntimeError("Use one PhysicsScene")
             runway_builder.build(stage)
             factory_builder.build(stage)
+            label_tree(stage, runway_builder.AIRFIELD, "airfield")
+            label_tree(stage, factory_builder.FACTORY, "factory")
             camera(stage, ROOT+"/Airfield/TowerCamera", (-12, 36, 13.5), (0, 0, 0))
             self.status = "Factory and airfield built"
             self._frame_scene()
@@ -150,6 +180,8 @@ class AeroLabExtension(LegacyExtension):
             if stage.GetPrimAtPath(ROOT) and not self._owned(stage):
                 raise RuntimeError("Refusing to remove an unowned Operations prim")
             self._set_camera("Free")
+            self.sensors.close(stage)
+            self.imu.reset()
             if self._owned(stage):
                 stage.RemovePrim(ROOT)
             self.air_sim = self.air_body = None
@@ -172,10 +204,13 @@ class AeroLabExtension(LegacyExtension):
             stage = self._editable()
             if not self._owned(stage):
                 raise RuntimeError("Build Factory + Airfield first")
+            self.sensors.close(stage)
+            self.imu.reset()
             if stage.GetPrimAtPath(aircraft_builder.AIRCRAFT):
                 stage.RemovePrim(aircraft_builder.AIRCRAFT)
             aircraft_builder.model(stage, aircraft_builder.AIRCRAFT, self.kind,
                                    (-70, 42, 1.15), rigid=True)
+            label_tree(stage, aircraft_builder.AIRCRAFT, "aircraft")
             self._clear_physics()
             self.air_sim = self.air_body = None
             self.aircraft.reset(self.kind)
@@ -202,6 +237,35 @@ class AeroLabExtension(LegacyExtension):
     def _gust(self):
         self.aircraft.crosswind()
         self.status = "Crosswind gust queued"
+
+    def _toggle_sensor(self, name):
+        try:
+            stage = self.context.get_stage()
+            if name == "imu":
+                self.imu_enabled = not self.imu_enabled
+                self.imu.reset()
+                self.sensor_status = "IMU " + ("ON" if self.imu_enabled else "OFF")
+            elif name == "capture":
+                if not self.sensors.capture and not self.sensors.products:
+                    raise RuntimeError("Enable an RGB camera first")
+                self.sensors.set_capture(not self.sensors.capture)
+                self.sensor_status = "Capture toggled"
+            else:
+                if not stage or not self._owned(stage) or not stage.GetPrimAtPath(aircraft_builder.AIRCRAFT):
+                    raise RuntimeError("Spawn an aircraft first")
+                if name == "lidar":
+                    if self.sensors.lidar:
+                        self.sensors.disable_lidar(stage)
+                    else:
+                        if not self.timeline.is_stopped():
+                            raise RuntimeError("Stop timeline before creating LiDAR")
+                        self.sensors.enable_lidar(stage)
+                else:
+                    self.sensors.camera(name, name not in self.sensors.products)
+                self.sensor_status = "Sensor toggled"
+        except Exception as exc:
+            self.sensor_status = f"Sensor: {exc}"
+            carb.log_warn(self.sensor_status)
 
     def _roof(self):
         stage = self.context.get_stage()
@@ -253,7 +317,19 @@ class AeroLabExtension(LegacyExtension):
 
     def _on_physics(self, dt):
         if self.active != "OPS":
-            return super()._on_physics(dt)
+            result = super()._on_physics(dt)
+            if self.active == "UAV" and self.imu_enabled and self.body is not None and self.timeline.is_playing() and dt > 0:
+                try:
+                    from .controllers.uav_controller import quaternion_matrix
+                    pose = self.body.get_transforms().reshape(-1, 7)[0]
+                    vel = self.body.get_velocities().reshape(-1, 6)[0]
+                    gravity = self.sim.get_gravity()
+                    if gravity is not None:
+                        self.imu.sample(dt, quaternion_matrix(pose[3:7]), pose[3:7],
+                                        vel[:3], vel[3:], np.array([gravity[i] for i in range(3)]))
+                except Exception as exc:
+                    self.sensor_status = f"IMU: {exc}"
+            return result
         if not self.timeline.is_playing() or dt <= 0:
             return
         try:
@@ -269,6 +345,10 @@ class AeroLabExtension(LegacyExtension):
             r = quaternion_matrix(pose[3:7])
             ib = self.air_body.get_inertias().reshape(-1, 3, 3)[0].T
             iw = r @ ib @ r.T
+            if self.imu_enabled:
+                gravity = self.air_sim.get_gravity()
+                g = np.array([gravity[i] for i in range(3)], dtype=float) if gravity is not None else np.array([0., 0., -9.81])
+                self.imu.sample(dt, r, pose[3:7], vel[:3], vel[3:], g)
             force, torque = self.aircraft.step(dt, pose, vel, mass, iw)
             com = self.air_body.get_coms().reshape(-1, 7)[0, :3]
             world_com = (pose[:3] + r @ com).astype(np.float32).reshape(1, 3)
@@ -278,7 +358,8 @@ class AeroLabExtension(LegacyExtension):
             self.telemetry = {"position": tuple(pose[:3]), "velocity": tuple(vel[:3]),
                               "altitude": float(pose[2]), "mode": self.aircraft.mode}
             try:
-                self.logger.record(dt, pose[:3], vel[:3], np.linalg.norm(force))
+                self.logger.record(dt, pose[:3], vel[:3], self.aircraft.telemetry["thrust"],
+                                   self.aircraft.telemetry)
             except Exception as exc:
                 self._stop_recording()
                 carb.log_warn(f"AeroLab CSV: {exc}")
@@ -299,6 +380,13 @@ class AeroLabExtension(LegacyExtension):
                 self.factory.update(stage, dt)
                 if self.active == "OPS":
                     self._spin_rotors(stage, t)
+                    try:
+                        self.sensors.update(t, self.imu.reading if self.imu_enabled else None,
+                                            self.aircraft.telemetry)
+                    except Exception as exc:
+                        self.sensor_status = f"Capture: {exc}"
+                        self.sensors.capture = False
+                        carb.log_warn(self.sensor_status)
         else:
             self.last_time = None
         if self.active != "OPS":
@@ -326,6 +414,16 @@ class AeroLabExtension(LegacyExtension):
         }
         for name, value in values.items():
             self.air_models[name].set_value(value)
+        reading = self.imu.reading if self.imu_enabled else None
+        force = reading.get("specific_force_body_m_s2") if reading and reading["valid"] else None
+        for name, value in {
+            "Sensor status": self.sensor_status,
+            "IMU specific force": ", ".join(f"{v:.2f}" for v in force)+" m/s²" if force else "Waiting" if self.imu_enabled else "OFF",
+            "LiDAR points": str(self.sensors.point_count) if self.sensors.lidar else "OFF",
+            "Capture": (f"ON · {self.sensors.frame} frames" if self.sensors.capture else "OFF")
+                       + " | RGB: " + (", ".join(self.sensors.products) or "OFF"),
+        }.items():
+            self.sensor_models[name].set_value(value)
 
     @staticmethod
     def _spin_rotors(stage, time):
@@ -347,19 +445,23 @@ class AeroLabExtension(LegacyExtension):
                           int(omni.timeline.TimelineEventType.PAUSE)):
             self.aircraft.keys.clear()
         if event.type == int(omni.timeline.TimelineEventType.STOP):
+            self.imu.reset()
             self.air_sim = self.air_body = None
             if self.active == "OPS":
                 self.aircraft.reset(self.kind)
             self.last_time = None
 
     def _on_stage(self, event):
-        super()._on_stage(event)
         import omni.usd
+        if event.type == int(omni.usd.StageEventType.CLOSING):
+            self.sensors.close(self.context.get_stage())
+        super()._on_stage(event)
         if event.type not in (int(omni.usd.StageEventType.CLOSING),
                               int(omni.usd.StageEventType.OPENED)):
             return
         self.air_sim = self.air_body = None
         self.factory.reset()
+        self.imu.reset()
         self.aircraft.reset(self.kind)
         self.active = None
         self.camera_view = "Free"
@@ -367,6 +469,7 @@ class AeroLabExtension(LegacyExtension):
         self.last_time = None
 
     def on_shutdown(self):
+        self.sensors.close(self.context.get_stage())
         if self.camera_view != "Free":
             self._set_camera("Free")
         self.air_sim = self.air_body = None

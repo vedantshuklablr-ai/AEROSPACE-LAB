@@ -6,6 +6,7 @@ visual operations training, with approximate lift, drag and steering.
 import math
 import numpy as np
 from .uav_controller import quaternion_matrix, rotation_vector, euler_matrix, limit_vector
+from .flight_physics import aerodynamic_force
 
 
 def wrap(a):
@@ -125,25 +126,23 @@ class AircraftController:
         torque = inertia @ limit_vector(alpha, 3)
         forward = r[:, 0]
         thrust = mass*5*self.throttle*forward
-        drag = -mass*(.035 if ground else .012)*speed*v
-        force = thrust+drag
+        wind = np.array([0., 6.*self.gust, 0.])
+        airspeed = float(np.linalg.norm(v-wind))
+        force = thrust - (mass*.015*speed*v if ground else np.zeros(3))
         if self.kind == "eVTOL":
             if self.started:
                 force += np.array([0, 0, mass*(9.81+vertical)])
         elif not ground or speed > 12:
-            # Lift rises with airspeed and positive angle of attack.
-            air_forward = max(0, float(np.dot(v, forward)))
-            aoa = pitch-math.atan2(v[2], max(air_forward, 1))
-            cl = float(np.clip(.35+3*aoa, 0, 1.5))
-            area = 18 if self.kind == "Jet Trainer" else 25
-            force += r[:, 2]*(.5*1.225*air_forward**2*area*cl)
+            force += aerodynamic_force(self.kind, r, v, wind)
         if ground and brake:
             force[:2] -= mass*3*limit_vector(v[:2], 1)
         if self.gust > 0:
-            force[1] += mass*2*self.gust
+            # Lateral gust load also acts during the ground roll.
+            if ground:
+                force[1] += mass*2*self.gust
             self.gust = max(0, self.gust-dt*1.5)
-        self.telemetry = {"airspeed": speed, "altitude": float(p[2]),
+        self.telemetry = {"airspeed": airspeed, "altitude": float(p[2]),
                           "pitch": math.degrees(pitch), "roll": math.degrees(roll),
                           "yaw": math.degrees(yaw), "phase": self.phase,
-                          "throttle": self.throttle*100}
+                          "throttle": self.throttle*100, "thrust": float(np.linalg.norm(thrust))}
         return force.astype(np.float32), torque.astype(np.float32)

@@ -10,10 +10,10 @@ def build(stage):
     f = FACTORY
     box(stage, f+"/Floor", (-84, 42, -.12), (48, 24, .24), "floor")
     for y in (30, 54):
-        box(stage, f+f"/Wall{y}", (-84, y, 7), (48, .3, 14), "wall")
-    box(stage, f+"/Back", (-108, 42, 7), (.3, 24, 14), "wall")
+        box(stage, f+f"/Wall{y}", (-84, y, 7), (48, .3, 14), "wall", collision=True)
+    box(stage, f+"/Back", (-108, 42, 7), (.3, 24, 14), "wall", collision=True)
     for y in (32, 52):
-        box(stage, f+f"/DoorJamb{y}", (-60, y, 7), (.4, 4, 14), "steel")
+        box(stage, f+f"/DoorJamb{y}", (-60, y, 7), (.4, 4, 14), "steel", collision=True)
     box(stage, f+"/DoorHeader", (-60, 42, 11.5), (.4, 16, 5), "steel")
     box(stage, f+"/Roof", (-84, 42, 14), (48, 24, .25), "roof")
     for i, x in enumerate(range(-108, -59, 6)):
