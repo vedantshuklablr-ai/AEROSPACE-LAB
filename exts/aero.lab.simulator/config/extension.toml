@@ -1,0 +1,16 @@
+[package]
+version = "1.0.0"
+title = "AeroLab Simulator"
+description = "Procedural aerospace factory, airfield and civilian aircraft operations"
+category = "Simulation"
+
+[dependencies]
+"omni.usd" = {}
+"omni.timeline" = {}
+"omni.ui" = {}
+"omni.physx" = {}
+"omni.physics.tensors" = {}
+"omni.kit.viewport.utility" = {}
+
+[[python.module]]
+name = "aero.lab.simulator"
