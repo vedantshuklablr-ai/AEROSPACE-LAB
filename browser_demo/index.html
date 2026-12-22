@@ -42,7 +42,9 @@
         <label for="camera">Camera</label>
         <select id="camera"><option value="Free">Free Orbit</option><option value="Warehouse">Warehouse Interior</option>
           <option value="ATC">ATC Tower View</option><option value="Chase">Chase Cam</option>
-          <option value="Cockpit">Cockpit FPV</option></select>
+          <option value="Cockpit">Cockpit FPV</option><option value="Wingtip">Wingtip / Gear-Cam</option>
+          <option value="Spotter">Runway Threshold Spotter</option></select>
+        <div class="camera-grid" id="cameraButtons" aria-label="Camera presets"></div>
       </div>
     </details>
     <details>
@@ -60,7 +62,7 @@
     <div class="section footer">
       <div class="row"><button id="pause">Pause</button><button id="reset">Reset all</button></div>
       <button id="export">Export telemetry CSV</button>
-      <p class="hint">Drag to orbit · Scroll to zoom</p>
+      <p class="hint">Drag to orbit · Shift+drag to pan · Scroll to zoom<br>Camera keys 1–7</p>
     </div>
   </aside>
   <aside class="glass telemetry" aria-label="Live telemetry">
@@ -82,6 +84,11 @@
     <div id="radio" aria-live="off"></div>
   </aside>
   <div id="notice" role="status"></div>
+  <div class="cockpit-overlay" id="cockpitOverlay" hidden aria-hidden="true">
+    <div class="windshield-frame"></div>
+    <div class="cockpit-horizon"><i></i><span>— 0° —</span><i></i></div>
+    <div class="cockpit-rail"></div>
+  </div>
   <div id="error" hidden>WebGL could not start. Enable hardware acceleration in Chrome and reload.</div>
   <script src="vendor/three.min.js"></script>
   <script src="dynamics.js"></script>

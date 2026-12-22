@@ -1,0 +1,42 @@
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101c2b;color:#e8f2ff;font:14px/1.4 system-ui,Segoe UI,sans-serif}
+#viewport{position:absolute;inset:0;background:linear-gradient(#4985b4,#bddbec 58%,#9aaf94)}
+canvas{display:block}
+.glass{position:absolute;background:rgba(13,25,42,.81);border:1px solid rgba(143,178,210,.25);border-radius:14px;box-shadow:0 12px 32px #08132055;backdrop-filter:blur(10px)}
+.brand{top:14px;left:14px;display:flex;align-items:center;gap:11px;padding:10px 14px}
+.mark{width:36px;height:36px;border:1px solid #6bcdb9;border-radius:10px;display:grid;place-items:center;color:#80e0ca;font-size:22px;font-weight:800}
+.eyebrow{font-size:10px;letter-spacing:.15em;color:#78d7c1;font-weight:750}
+h1,h2,p{margin:0}h1{font-size:20px;letter-spacing:-.04em;line-height:1.2}h2{font-size:17px;letter-spacing:-.025em}
+.pill{color:#83ddc6;background:#16423d;border:1px solid #387366;border-radius:20px;padding:3px 8px;font-size:10px;font-weight:750;white-space:nowrap}
+.pill i{display:inline-block;width:7px;height:7px;background:#71d6b9;border-radius:50%;margin-right:3px}
+.controls{left:14px;top:83px;bottom:14px;width:290px;overflow:auto;scrollbar-width:thin}
+details{border-bottom:1px solid #30445b}summary{cursor:pointer;padding:11px 14px;font-weight:700;color:#d5e6f8}
+.section{padding:0 13px 12px;display:grid;gap:7px}
+label{font-size:12px;color:#a9bfd5;font-weight:600}label b{float:right;color:#e5f3ff}
+button,select{font:inherit;color:#e6f1ff;background:#20344d;border:1px solid #405a75;border-radius:8px;padding:8px 9px;min-width:0}
+button{cursor:pointer;font-size:12px;font-weight:650}button:hover{background:#314e69}button:focus-visible,select:focus-visible{outline:2px solid #79d8c2}
+button:disabled{opacity:.5;cursor:not-allowed}.primary,button.active{background:#78d7bf;border-color:#78d7bf;color:#0c2d27}
+select{width:100%;font-size:12px}.row{display:flex;gap:7px;align-items:center}.row>*{flex:1}
+.status{font-size:11px;letter-spacing:.08em;color:#83ddc6;font-weight:750}
+.camera-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.camera-grid button{padding:6px 4px;font-size:10px;color:#b7cada}
+.camera-grid button.active{color:#092a23}
+input[type=range]{width:100%;accent-color:#78d7bf;margin:0}
+.hint{color:#a2b8ce;font-size:11px;line-height:1.5}.footer{padding:12px 13px}
+.telemetry{right:14px;top:14px;width:232px;padding:13px}
+.metric{display:flex;justify-content:space-between;gap:6px;align-items:baseline;color:#a9bfd5;font-size:12px;padding:6px 0;border-bottom:1px solid #30445b}
+.metric strong{color:#edf6ff;font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+#map{width:100%;height:auto;margin-top:10px;border-radius:8px;background:#101f30}
+.atc{right:14px;bottom:14px;width:260px;padding:13px}
+.atc-head{margin:4px 0}.atc-head .pill{flex:0}.occupied{background:#603b22;color:#ffe0a5;border-color:#94633a}
+#radio{max-height:88px;overflow:auto;margin-top:7px;font-size:11px;color:#b9cde1}
+#radio div{padding:4px 0;border-bottom:1px solid #26384e}
+#notice{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#172b40eb;border:1px solid #55738c;border-radius:10px;padding:9px 14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:45vw}
+#notice.show{opacity:1}#error{position:absolute;top:45%;left:35%;padding:20px;background:#24374c;border-radius:12px}
+.cockpit-overlay{position:absolute;inset:0;pointer-events:none}
+.cockpit-overlay[hidden]{display:none}
+.windshield-frame{position:absolute;inset:3.5% 3%;border:16px solid rgba(19,31,39,.86);border-bottom-width:25px;border-radius:6% 6% 10% 10% / 9% 9% 15% 15%;box-shadow:inset 0 0 44px #111c2740}
+.cockpit-horizon{position:absolute;left:50%;top:50%;width:160px;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;color:#b6fff0;font:11px ui-monospace,monospace;text-shadow:0 1px 4px #07131e}
+.cockpit-horizon i{height:1px;flex:1;background:#a7ffe0}
+.cockpit-rail{position:absolute;left:18%;right:18%;bottom:4.5%;height:22px;border-top:2px solid #4d6878;border-radius:50% 50% 0 0;opacity:.8}
+@media(max-width:760px){.controls{width:220px;top:70px;left:8px;bottom:8px}.brand{left:8px;top:8px;padding:7px 10px}.mark{display:none}h1{font-size:16px}.telemetry{right:8px;top:8px;width:155px;padding:8px}.metric{font-size:10px;padding:4px 0}.metric strong{font-size:10px}.atc{right:8px;bottom:8px;width:155px;padding:8px}#radio{max-height:55px}.eyebrow{font-size:8px}h2{font-size:14px}}

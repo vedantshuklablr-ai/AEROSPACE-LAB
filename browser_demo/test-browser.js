@@ -4,13 +4,20 @@ const fs=require("node:fs");
 const path=require("node:path");
 const vm=require("node:vm");
 const three=require("./vendor/three.min.js");
-const ctx2d={fillRect(){},fillText(){},beginPath(){},arc(){},fill(){}};
+const gradient={addColorStop(){}};
+const ctx2d={fillRect(){},fillText(){},beginPath(){},arc(){},fill(){},
+  moveTo(){},lineTo(){},bezierCurveTo(){},stroke(){},
+  createLinearGradient(){return gradient},createRadialGradient(){return gradient},
+  createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}},putImageData(){}};
 class Element{
   constructor(id=""){this.id=id;this.value="";this.style={};this.listeners={};
-    this.classList={add(){},remove(){},toggle(){}};this.tagName="DIV";this.width=360;this.height=200}
+    this.classList={add(){},remove(){},toggle(){}};this.tagName="DIV";this.width=360;this.height=200;
+    this.children=[];this.dataset={};this.hidden=true}
   getContext(){return ctx2d}
   addEventListener(name,fn){this.listeners[name]=fn}
-  appendChild(){}
+  appendChild(child){this.children.push(child)}
+  setAttribute(){}
+  blur(){}
   replaceChildren(...children){this.children=children}
   setPointerCapture(){}
   click(){if(this.onclick)this.onclick()}
@@ -53,4 +60,9 @@ element("kind").value="Cargo";element("spawn").click();
 assert.equal(element("fleet").value,"Aero-04");
 element("reset").click();
 assert.equal(element("fleet").value,"Aero-01");
+element("cameraButtons").children[6].click();
+assert.equal(element("camera").value,"Spotter");
+assert.equal(element("cockpitOverlay").hidden,true);
+element("cameraButtons").children[4].click();
+assert.equal(element("cockpitOverlay").hidden,false);
 console.log("Scene and UI smoke test passed.");

@@ -28,13 +28,19 @@ return to a warehouse bay. The active aircraft's dropdown follows the fleet.
 Click `Manual` for manual input once the cleared aircraft has started its
 mission. Manual control takes over at takeoff. Use W/S for pitch, A/D for
 bank, Q/E for yaw, Space/Shift for throttle, and B for wheel brakes. Choose
-Free Orbit, Warehouse Interior, ATC Tower View, Chase Cam, or Cockpit FPV.
-Drag and scroll in Free Orbit to move the camera.
+Free Orbit, Hangar Bay Walkthrough, ATC Tower Glass View, Chase Cam, Cockpit
+FPV, Wingtip / Gear-Cam, or Runway Threshold Spotter. Use the on-screen
+numbered buttons or keys 1–7 to switch views. Drag to orbit, shift-drag to
+pan, and scroll to zoom in Free Orbit.
 
 The Airfield & Weather panel changes the scene lighting and gravity preset.
 `Trigger crosswind gust` changes the simulated wind. The telemetry panel
 shows speed, altitude, attitude, fuel, phase, runway use, ATC queue, and radio
 messages. Export telemetry as CSV for the Python analysis script.
+
+The scene uses generated canvas surface maps, a PMREM environment map, a
+procedural sky and local geometry for the runway, warehouse, fleet and ground
+equipment. It does not load external images or models.
 
 ## Vercel
 
