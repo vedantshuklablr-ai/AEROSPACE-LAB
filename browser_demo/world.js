@@ -2,10 +2,10 @@
 function buildAeroWorld(THREE,renderer) {
   const T=THREE;
   const scene=new T.Scene();
-  scene.fog=new T.FogExp2(0xb9d8e8,.0003);
-  const camera=new T.PerspectiveCamera(52,1,.2,6500);
-  const hemi=new T.HemisphereLight(0xd4e9ff,0x637757,2.0);scene.add(hemi);
-  const sun=new T.DirectionalLight(0xfff0d1,2.4);
+  scene.fog=new T.FogExp2(0xd2b9a0,.00025);
+  const camera=new T.PerspectiveCamera(43,1,.2,6500);
+  const hemi=new T.HemisphereLight(0xc9ced0,0x655f4f,1.18);scene.add(hemi);
+  const sun=new T.DirectionalLight(0xffedcf,3.05);
   sun.position.set(-250,480,180);sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);
   Object.assign(sun.shadow.camera,{left:-500,right:500,top:400,bottom:-400,near:1,far:1500});
@@ -17,9 +17,9 @@ function buildAeroWorld(THREE,renderer) {
     if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color,...extra}));
     return mats.get(key);
   }
-  const C={grass:0x587a50,grass2:0x69875d,asphalt:0x303b49,concrete:0x8a98a1,
-    white:0xe5edf0,yellow:0xf0bd36,steel:0x60798d,roof:0x354c63,
-    glass:0x28637c,dark:0x263647,blue:0x287cb7,orange:0xdf7938};
+  const C={grass:0x625e49,grass2:0x77715b,asphalt:0x22262b,concrete:0x89877e,
+    white:0xe6e4de,yellow:0xd4a017,steel:0x535b5c,roof:0x363a39,
+    glass:0x42565b,dark:0x252827,blue:0x53656a,orange:0xc56c38};
   function canvasTexture(draw,repeatX=1,repeatY=1,color=false){
     const c=document.createElement("canvas");c.width=c.height=512;
     draw(c.getContext("2d"),512);
@@ -55,16 +55,33 @@ function buildAeroWorld(THREE,renderer) {
     surfaceMats.set(color,new T.MeshStandardMaterial({color,map,roughnessMap,bumpMap,
       bumpScale:name==="runway"?.065:.04,metalness,roughness,envMapIntensity:.65}));
   }
-  makeSurface("runway",C.asphalt,[48,3],92,34,.08,.86);
+  makeSurface("runway",C.asphalt,[48,3],186,34,.04,.91);
   makeSurface("concrete",C.concrete,[5,3],146,25,.16,.72,true);
   makeSurface("steel",C.steel,[4,2],136,24,.68,.48,true);
   makeSurface("aluminum",C.white,[4,2],192,30,.72,.29,true);
+  const groundCanvas=document.createElement("canvas");groundCanvas.width=groundCanvas.height=512;
+  const groundCtx=groundCanvas.getContext("2d");groundCtx.fillStyle="#4d573e";groundCtx.fillRect(0,0,512,512);
+  for(let i=0;i<14;i++){
+    const y=i*39;groundCtx.fillStyle=i%2?"rgba(110,104,80,.18)":"rgba(24,31,23,.10)";
+    groundCtx.fillRect(0,y,512,18);
+  }
+  for(let i=0;i<360;i++){
+    const x=(i*137.5)%512,y=(i*83.7)%512,r=2+(i*7%19);
+    groundCtx.fillStyle=i%3?"rgba(110,104,80,.20)":"rgba(37,43,31,.16)";
+    groundCtx.beginPath();groundCtx.arc(x,y,r,0,Math.PI*2);groundCtx.fill();
+  }
+  const groundMap=new T.CanvasTexture(groundCanvas);groundMap.colorSpace=T.SRGBColorSpace;
+  groundMap.wrapS=groundMap.wrapT=T.RepeatWrapping;groundMap.repeat.set(18,18);groundMap.anisotropy=4;
+  const groundRough=canvasTexture(grainCanvas(225,25,53),18,18);
+  const groundBump=canvasTexture(grainCanvas(132,72,81),18,18);
+  surfaceMats.set(C.grass,new T.MeshStandardMaterial({color:0xffffff,map:groundMap,
+    roughnessMap:groundRough,bumpMap:groundBump,bumpScale:.07,roughness:.92,metalness:0}));
   const environmentCanvas=document.createElement("canvas");
   environmentCanvas.width=1024;environmentCanvas.height=512;
   const envctx=environmentCanvas.getContext("2d");
   const envGradient=envctx.createLinearGradient(0,0,0,512);
-  envGradient.addColorStop(0,"#526b91");envGradient.addColorStop(.56,"#a5c6dd");
-  envGradient.addColorStop(.78,"#f4c9a1");envGradient.addColorStop(1,"#728163");
+  envGradient.addColorStop(0,"#2b3d54");envGradient.addColorStop(.56,"#8b9698");
+  envGradient.addColorStop(.82,"#d9b89c");envGradient.addColorStop(1,"#746d59");
   envctx.fillStyle=envGradient;envctx.fillRect(0,0,1024,512);
   const sunGlow=envctx.createRadialGradient(770,176,2,770,176,145);
   sunGlow.addColorStop(0,"rgba(255,246,212,.96)");sunGlow.addColorStop(.12,"rgba(255,228,177,.75)");
@@ -80,15 +97,15 @@ function buildAeroWorld(THREE,renderer) {
   const skyMaterial=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,
     uniforms:{uSun:{value:new T.Vector3(-.35,.88,.28).normalize()},uDusk:{value:0},uNight:{value:0}},
     vertexShader:`varying vec3 vDirection;void main(){vDirection=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`varying vec3 vDirection;uniform vec3 uSun;uniform float uDusk;uniform float uNight;
-      void main(){vec3 d=normalize(vDirection);float h=clamp(d.y*.5+.5,0.0,1.0);
-      vec3 day=mix(vec3(.78,.84,.87),vec3(.12,.32,.58),smoothstep(.25,.95,h));
-      vec3 dusk=mix(vec3(.83,.40,.27),vec3(.18,.22,.40),smoothstep(.18,.9,h));
+      fragmentShader:`varying vec3 vDirection;uniform vec3 uSun;uniform float uDusk;uniform float uNight;
+      void main(){vec3 d=normalize(vDirection);float h=clamp(d.y,0.0,1.0);
+      vec3 day=mix(vec3(.851,.722,.612),vec3(.168,.239,.329),smoothstep(0.0,1.0,h));
+      vec3 dusk=mix(vec3(.74,.49,.31),vec3(.19,.25,.30),smoothstep(0.0,1.0,h));
       vec3 col=mix(day,dusk,uDusk);col=mix(col,vec3(.015,.027,.075),uNight);
       float sunDot=max(dot(d,normalize(uSun)),0.0);
       float halo=pow(sunDot,26.0)*(1.0-uNight);float disk=smoothstep(.9992,.9997,sunDot)*(1.0-uNight);
       col+=vec3(1.0,.70,.40)*halo*.75+vec3(1.0,.89,.69)*disk*4.0;
-      float haze=pow(1.0-max(d.y,0.0),5.0);col=mix(col,mix(vec3(.66,.73,.77),vec3(.82,.45,.34),uDusk),haze*.36*(1.0-uNight));
+      float haze=pow(1.0-max(d.y,0.0),5.0);col=mix(col,mix(vec3(.82,.72,.61),vec3(.72,.48,.30),uDusk),haze*.24*(1.0-uNight));
       gl_FragColor=vec4(col,1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>}`});
@@ -118,9 +135,12 @@ function buildAeroWorld(THREE,renderer) {
   }
   // Airfield terrain and pavement.
   box(0,-2,0,6500,3,6500,C.grass).castShadow=false;
+  for(const side of [-1,1])box(0,-.45,side*36,1850,.06,12,0x4b483a).castShadow=false;
   box(0,-.42,0,1850,.5,54,C.concrete).castShadow=false;
   box(0,-.12,0,1800,.22,36,C.asphalt).castShadow=false;
   box(-305,-.13,-105,150,.2,95,C.concrete).castShadow=false;
+  box(-275,-.13,-235,270,.2,160,C.concrete).castShadow=false;
+  for(const x of [-395,-315,-235,-155])box(x,-.005,-235,.22,.025,126,C.yellow).castShadow=false;
   box(-290,-.12,-47,17,.2,66,C.asphalt).castShadow=false;
   box(-290,-.005,-47,.22,.025,66,C.yellow).castShadow=false;
   for(const z of [-17.2,17.2])box(0,.012,z,1790,.025,.3,C.white).castShadow=false;
@@ -131,6 +151,21 @@ function buildAeroWorld(THREE,renderer) {
       box(end*x,.02,z,8,.025,1.5,C.white).castShadow=false;
     sign(end<0?"09":"27",end*846,.045,0,14,11,end<0?-Math.PI/2:Math.PI/2,
          scene,"#303b49","#ffffff",true);
+  }
+  const skidCanvas=document.createElement("canvas");skidCanvas.width=512;skidCanvas.height=128;
+  const skidCtx=skidCanvas.getContext("2d");
+  for(let tire=0;tire<4;tire++){
+    const y=25+tire*25;skidCtx.strokeStyle=`rgba(11,12,13,${.28+tire%2*.12})`;
+    skidCtx.lineWidth=6+tire%2*4;skidCtx.lineCap="round";skidCtx.beginPath();
+    skidCtx.moveTo(8,y+8);skidCtx.bezierCurveTo(145,y-5,326,y+6,504,y-4);skidCtx.stroke();
+  }
+  const skidMap=new T.CanvasTexture(skidCanvas);skidMap.colorSpace=T.SRGBColorSpace;
+  const skidGeometry=new T.PlaneGeometry(230,24);
+  const skidMaterial=new T.MeshBasicMaterial({map:skidMap,transparent:true,opacity:.62,
+    depthWrite:false,side:T.DoubleSide,toneMapped:false});
+  for(const x of [-680,680]){
+    const skid=new T.Mesh(skidGeometry,skidMaterial);skid.rotation.x=-Math.PI/2;
+    skid.position.set(x,.014,0);if(x>0)skid.rotation.z=Math.PI;scene.add(skid);
   }
   const lights=new T.InstancedMesh(new T.SphereGeometry(.35,6,5),
     mat(0xf1f6ff,{emissive:0xd8e7ff,emissiveIntensity:1.5}),160);
@@ -222,8 +257,8 @@ function buildAeroWorld(THREE,renderer) {
     box(x,.31,fz,34,.08,50,C.dark);
     for(const xx of [x-18,x+18])box(xx,.37,fz,.25,.04,52,C.yellow);
   }
-  for(let x=fx-62;x<=fx+62;x+=4)box(x,.287,fz,.035,.012,68,C.steel).castShadow=false;
-  for(let z=fz-32;z<=fz+32;z+=4)box(fx,.288,z,128,.012,.035,C.steel).castShadow=false;
+  for(let x=fx-56;x<=fx+56;x+=14)box(x,.287,fz,.055,.012,64,C.dark).castShadow=false;
+  for(const z of [fz-24,fz,fz+24])box(fx,.288,z,126,.012,.055,C.dark).castShadow=false;
   for(const z of [fz-30,fz+30])box(fx,17.2,z,128,.35,.5,C.steel);
   const floodlights=[];
   const gantry=new T.Group();scene.add(gantry);
@@ -472,6 +507,7 @@ function buildAeroWorld(THREE,renderer) {
     fuselageMaterial.metalness=.72;fuselageMaterial.roughness=.29;fuselageMaterial.bumpScale=.026;
     const wingMaterial=alloyBase.clone();wingMaterial.color.setHex(paint);
     wingMaterial.metalness=.28;wingMaterial.roughness=.45;wingMaterial.bumpScale=.022;
+    const ownedMaterials=[fuselageMaterial,wingMaterial],ownedTextures=[];
     const loft=(length,radius,color,parent,x,y,z,detail=24)=>{
       const profile=[[.04,-.5],[.44,-.47],[.78,-.36],[.96,-.2],[1,-.04],
         [.94,.16],[.78,.34],[.48,.46],[.05,.5]].map(([q,t])=>new T.Vector2(q*radius,t*length));
@@ -482,6 +518,7 @@ function buildAeroWorld(THREE,renderer) {
     const fuselage=loft(len,r,paint,g,0,0,0,32);fuselage.material=fuselageMaterial;
     const clear=new T.MeshStandardMaterial({color:0x17394d,metalness:.34,roughness:.19,
       transparent:true,opacity:.88,envMapIntensity:1.3});
+    ownedMaterials.push(clear);
     const windshield=new T.Mesh(new T.SphereGeometry(1,24,16),clear);
     windshield.scale.set(len*.105,r*.42,r*.74);windshield.position.set(len*.327,r*.48,0);
     windshield.castShadow=false;g.add(windshield);
@@ -607,27 +644,30 @@ function buildAeroWorld(THREE,renderer) {
       const ctx=logoCanvas.getContext("2d");ctx.fillStyle="#163853";ctx.font="bold 37px sans-serif";
       ctx.fillText("AEROLAB   "+kind.toUpperCase(),12,61);
       const logoTex=new T.CanvasTexture(logoCanvas);logoTex.colorSpace=T.SRGBColorSpace;
+      ownedTextures.push(logoTex);
       const decal=new T.Mesh(new T.PlaneGeometry(len*.28,.75),
         new T.MeshBasicMaterial({map:logoTex,transparent:true,side:T.DoubleSide,toneMapped:false}));
+      ownedMaterials.push(decal.material);
       decal.position.set(-len*.16,r*.57,r*.82);g.add(decal);
       const opposite=decal.clone();opposite.position.z=-r*.82;opposite.rotation.y=Math.PI;g.add(opposite);
     }
     batchStatic(g);
     g.userData.rotors=rotors;g.userData.tilts=tilts;g.userData.gear=gear;
-    g.userData.flaps=flaps;g.userData.nav=nav;g.userData.glows=glows;return g;
+    g.userData.flaps=flaps;g.userData.nav=nav;g.userData.glows=glows;
+    g.userData.ownedMaterials=ownedMaterials;g.userData.ownedTextures=ownedTextures;return g;
   }
   let craneX=fx,dayLevel=1,duskLevel=0,nightLevel=0;
-  const fogDay=new T.Color(0xb9d8e8),fogDusk=new T.Color(0xc39b91),fogNight=new T.Color(0x17263c);
+  const fogDay=new T.Color(0xd2b9a0),fogDusk=new T.Color(0xc5a080),fogNight=new T.Color(0x17212b);
   function update(t,lighting,aircraft,craneRunning=true,dt=1/60){
     const targetNight=lighting==="Night"?1:0,targetDusk=lighting==="Dusk"?1:0,
       rate=1-Math.exp(-Math.max(0,dt)*1.8);
     nightLevel+= (targetNight-nightLevel)*rate;duskLevel+=(targetDusk-duskLevel)*rate;
     dayLevel=1-nightLevel-duskLevel;
-    sun.intensity=dayLevel*2.4+duskLevel*.85+nightLevel*.12;
-    hemi.intensity=dayLevel*2+duskLevel*1.1+nightLevel*.42;
+    sun.intensity=dayLevel*3.05+duskLevel*1.15+nightLevel*.12;
+    hemi.intensity=dayLevel*1.18+duskLevel*.78+nightLevel*.35;
     sun.color.set(0xfff0d1).lerp(new T.Color(0xffa969),duskLevel)
       .lerp(new T.Color(0x7487b5),nightLevel);
-    sun.position.set(-250,dayLevel*480+duskLevel*130+nightLevel*50,180);
+    sun.position.set(-280,dayLevel*235+duskLevel*105+nightLevel*42,165);
     scene.fog.color.copy(fogDay).lerp(fogDusk,duskLevel).lerp(fogNight,nightLevel);
     scene.fog.density=dayLevel*.00030+duskLevel*.00040+nightLevel*.00022;
     sky.position.copy(camera.position);
@@ -662,3 +702,4 @@ function buildAeroWorld(THREE,renderer) {
   }
   return {scene,camera,createAircraft,update,tug,bayX};
 }
+

@@ -11,7 +11,7 @@
     renderer.shadowMap.type=THREE.PCFSoftShadowMap;
     renderer.outputColorSpace=THREE.SRGBColorSpace;
     renderer.toneMapping=THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure=1.15;
+    renderer.toneMappingExposure=1.0;
     el("viewport").appendChild(renderer.domElement);
     world=buildAeroWorld(THREE,renderer);
   } catch(error) {
@@ -23,7 +23,7 @@
   const step=1/120, rad=180/Math.PI;
   let selected=ops.aircraft[0].id,paused=false,crane=true,gust=0,simTime=0,
       accumulator=0,last=0,uiTime=0,sampleTime=0,rows=[],noticeTimer=0,lastBackdrop="";
-  let orbit={theta:.53,phi:.92,radius:850,target:new THREE.Vector3(-175,0,-40)};
+  let orbit={theta:.53,phi:1.16,radius:610,target:new THREE.Vector3(-175,0,-40)};
   const selectedAircraft=()=>ops.aircraft.find(a=>a.id===selected);
   function notify(message){
     el("notice").textContent=message;el("notice").classList.add("show");
@@ -51,7 +51,8 @@
     el("fleet").value=selected;
   }
   function weather(){
-    return {gravity:Number(el("gravity").value),windX:4.12,windZ:gust*2};
+    const gravity=Number(el("gravity").value);
+    return {gravity:Number.isFinite(gravity)?gravity:9.81,windX:4.12,windZ:Number.isFinite(gust)?gust*2:0};
   }
   function manualStep(a,dt,w){
     const s=a.state;
@@ -66,12 +67,12 @@
       brake:!!active("KeyB"),windX:s.y>3?w.windX:0,windZ:s.y>3?w.windZ:0,gravity:w.gravity});
     if(s.y>3){
       if(ops.runway===a.id)ops.runway=null;
-      a.clearance="AIRBORNE";a.phase=s.vertical>0?"CLIMB":"CIRCUIT";
-    }else if(a.phase!=="TAKEOFF"&&a.phase!=="ALIGN"){
-      a.phase="ROLLOUT";
+      a.clearance="AIRBORNE";a.phase=s.vertical>0?"CLIMB":"CRUISE";
+    }else if(!["TAKEOFF","ATC CLEARED","TAXI","PUSHBACK","ROLLBACK TO BAY"].includes(a.phase)){
+      a.phase="LANDING";
     }
-    if(a.phase==="ROLLOUT"&&s.speed<1){
-      a.manual=false;a.phase="EXIT";a.returnStage=0;
+    if(a.phase==="LANDING"&&s.speed<1){
+      a.manual=false;a.phase="ROLLBACK TO BAY";a.returnStage=0;ops.release(a);
       ops.log(a.id+" manual rollout complete");
     }
   }
@@ -79,7 +80,7 @@
     simTime+=dt;gust=Math.max(0,gust-dt);ops.tick(dt);
     const w=weather();
     for(const a of ops.aircraft){
-      if(a.manual&&["TAKEOFF","CLIMB","CIRCUIT","APPROACH","ROLLOUT"].includes(a.phase))
+      if(a.manual&&["TAKEOFF","CLIMB","CRUISE","APPROACH","LANDING"].includes(a.phase))
         manualStep(a,dt,w);
       else M.stepMission(a,ops,dt,w);
     }
@@ -98,18 +99,18 @@
   function poseModels(elapsed=0){
     for(const a of ops.aircraft){
       const g=models.get(a.id),s=a.state;
-      const compression=a.phase==="ROLLOUT"&&s.speed>25?.11*Math.min(1,s.speed/70):0;
+      const compression=a.phase==="LANDING"&&s.speed>25?.11*Math.min(1,s.speed/70):0;
       if(g.userData.displayY===undefined)g.userData.displayY=s.y;
       g.userData.displayY+=(s.y-compression-g.userData.displayY)*(1-Math.exp(-elapsed*16));
       g.position.set(s.x,g.userData.displayY,s.z);
-      const flare=a.phase==="APPROACH"?.028*Math.max(0,1-(s.y-1.55)/32):0;
+      const flare=["APPROACH","LANDING"].includes(a.phase)?.028*Math.max(0,1-(s.y-1.55)/32):0;
       g.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),-s.heading)
         .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),s.pitch+flare))
         .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-s.bank));
       for(const tilt of g.userData.tilts)tilt.rotation.z=-Math.min(1,s.speed/70)*.9;
       g.userData.gear.position.y=-compression;
-      g.userData.gear.visible=!(s.y>55&&s.y<900&&a.phase!=="APPROACH");
-      g.userData.engineOn=(a.phase==="TAKEOFF"||a.phase==="CLIMB")&&(s.throttle||0)>.58;
+      g.userData.gear.visible=!(s.y>55&&s.y<900&&!(["APPROACH","LANDING"].includes(a.phase)));
+      g.userData.engineOn=(a.phase==="TAKEOFF"||a.phase==="CLIMB"||a.phase==="CRUISE")&&(s.throttle||0)>.58;
       g.userData.flaps.forEach(f=>f.rotation.x=f.userData.aileron?
         f.userData.side*s.bank*.12:(a.phase==="TAKEOFF"||a.phase==="APPROACH"?-.18:0));
     }
@@ -190,14 +191,23 @@
   function refresh(){
     const a=selectedAircraft(),s=a.state;
     const put=(id,value)=>{el(id).textContent=value};
-    put("speed",(s.speed*1.94384).toFixed(0)+" kt / "+s.speed.toFixed(0)+" m/s");
-    put("alt",(Math.max(0,s.y-1.55)*3.28084).toFixed(0)+" ft / "+Math.max(0,s.y-1.55).toFixed(1)+" m");
-    put("heading",String(Math.round((90-s.heading*rad+720)%360)%360).padStart(3,"0")+"°");
-    put("attitude",(s.pitch*rad).toFixed(0)+"° / "+(s.bank*rad).toFixed(0)+"° / "+
-      Math.round((90-s.heading*rad+720)%360)%360+"°");
-    put("fuel",(s.fuel*100).toFixed(1)+"%");put("phase",a.phase);
-    put("mode",a.manual?"MANUAL":"AUTO");put("serviceStatus",a.status+(a.serviceLeft>0?" · "+Math.ceil(a.serviceLeft)+"s":""));
-    put("runway",ops.runway?"OCCUPIED":"CLEAR");el("runway").classList.toggle("occupied",!!ops.runway);
+    const safe=n=>Number.isFinite(n)?n:0;
+    const gs=Math.hypot(safe(s.speed)*Math.cos(safe(s.heading))+4.12,
+      safe(s.speed)*Math.sin(safe(s.heading))+safe(gust)*2);
+    put("speed",safe(s.speed).toFixed(0)+" / "+gs.toFixed(0)+" m/s");
+    put("alt",(Math.max(0,safe(s.y)-1.55)*3.28084).toFixed(0)+" ft / "+Math.max(0,safe(s.y)-1.55).toFixed(1)+" m");
+    const heading=safe(s.heading),pitch=safe(s.pitch),bank=safe(s.bank),fuel=safe(s.fuel);
+    put("heading",String(Math.round((90-heading*rad+720)%360)%360).padStart(3,"0")+"°");
+    put("attitude",(pitch*rad).toFixed(0)+"° / "+(bank*rad).toFixed(0)+"° / "+
+      Math.round((90-heading*rad+720)%360)%360+"°");
+    put("fuel",(fuel*100).toFixed(1)+"%");put("phase",a.phase);
+    put("mode",a.manual?"MANUAL":"AUTO");
+    const bay=a.bay===null?"APRON":"BAY "+(a.bay+1);
+    put("serviceStatus",bay+" — "+(a.status==="IN SERVICE"?"MRO / ":"")+a.status+
+      (a.serviceLeft>0?" · "+Math.ceil(a.serviceLeft)+"s":""));
+    el("serviceStatus").className="status "+(a.status==="CLEARED FOR ROLLOUT"?"status-good":"status-warning");
+    put("runway",ops.runway?"OCCUPIED":"CLEAR");
+    el("runway").className="pill "+(ops.runway?"status-error":"status-good");
     put("owner",ops.runway||"—");put("queue",ops.queue.join(", ")||"Empty");
     put("wind",gust>0?"Wind 270° / 8 kt · gust "+Math.round(gust*2*1.94384)+" kt":"Wind 270° / 8 kt");
     const power=a.manual?(a.manualPower??1):(s.throttle||0);
@@ -224,7 +234,7 @@
     if(a.mission){
       if(a.manual){
         a.manual=false;
-        if(a.state.y>3){a.phase="CIRCUIT";a.waypoint=0}
+        if(a.state.y>3&&!(["APPROACH","LANDING"].includes(a.phase))){a.phase="CRUISE";a.waypoint=0}
         notify("Automatic guidance resumed");
       }else notify("Mission already active");
     }else if(ops.request(a)){notify("Pushback authorized")}
@@ -252,7 +262,17 @@
     else notify("Crew dispatch requires an aircraft needing checks");
     refresh();
   };
-  el("gantry").onclick=()=>{crane=!crane;el("gantry").textContent="Gantry: "+(crane?"on":"off")};
+  el("gantry").onclick=()=>{crane=!crane;el("gantry").textContent=crane?"Stop Gantry Crane":"Run Gantry Crane"};
+  el("panelToggle").onclick=()=>{
+    const open=el("opsPanel").classList.toggle("open");
+    el("panelToggle").setAttribute("aria-expanded",String(open));
+    el("panelToggle").textContent=open?"OPS ‹":"OPS ›";
+  };
+  el("hudToggle").onclick=()=>{
+    const open=document.body.classList.toggle("hud-collapsed")===false;
+    el("hudToggle").setAttribute("aria-expanded",String(open));
+    el("hudToggle").textContent=open?"HUD −":"HUD +";
+  };
   el("send").onclick=requestAuto;el("auto").onclick=requestAuto;
   el("manual").onclick=()=>{
     const a=selectedAircraft();
@@ -265,25 +285,54 @@
   el("gust").onclick=()=>{gust=15;notify("Crosswind gust active for 15 seconds")};
   el("pause").onclick=()=>{
     paused=!paused;el("pause").textContent=paused?"Resume":"Pause";
-    el("live").innerHTML=paused?"PAUSED":"<i></i> LIVE";
+    el("live").className="pill "+(paused?"status-warning":"status-good");
+    el("live").innerHTML=paused?"PAUSED":"<i></i> SIM LIVE";
   };
   el("reset").onclick=()=>{
     clearModels();ops.reset();selected=ops.aircraft[0].id;simTime=0;accumulator=0;
     sampleTime=0;rows=[];gust=0;keys.clear();paused=false;
-    el("pause").textContent="Pause";el("live").innerHTML="<i></i> LIVE";
+    el("pause").textContent="Pause";el("live").innerHTML="<i></i> SIM LIVE";
     el("camera").value="Free";el("power").value="0";
     el("lighting").value="Day";el("gravity").value="9.81";
-    crane=true;el("gantry").textContent="Gantry: on";
-    orbit={theta:.53,phi:.92,radius:850,target:new THREE.Vector3(-175,0,-40)};
+    crane=true;el("gantry").textContent="Stop Gantry Crane";
+    orbit={theta:.53,phi:1.16,radius:610,target:new THREE.Vector3(-175,0,-40)};
     ensureModels();updateSelector();refresh();notify("Airfield reset");
   };
   el("export").onclick=()=>{
     if(!rows.length){notify("Run the simulation to collect telemetry");return}
     const header="time_s,aircraft_id,altitude_m,airspeed_m_s,pitch_deg,roll_deg,yaw_deg,fuel_pct,phase";
-    const url=URL.createObjectURL(new Blob([header+"\n"+rows.join("\n")],{type:"text/csv"}));
-    const link=document.createElement("a");link.href=url;link.download="aerolab_"+new Date().toISOString().replace(/[:.]/g,"-")+".csv";
-    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const stamp=new Date().toISOString().replace(/[:.]/g,"-");
+    const download=(data,type,name)=>{
+      const url=URL.createObjectURL(new Blob([data],{type}));
+      const link=document.createElement("a");link.href=url;link.download=name;link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    download(header+"\n"+rows.join("\n"),"text/csv","aerolab_"+stamp+".csv");
+    const parsed=rows.map(row=>row.split(",")),numbers=parsed.map(r=>r.slice(0,1).concat(r.slice(2,8)).map(Number));
+    const finite=numbers.every(r=>r.every(Number.isFinite));
+    const times=new Map();let monotonic=true;
+    for(const row of parsed){const time=Number(row[0]),lastTime=times.get(row[1]);
+      if(lastTime!==undefined&&time<lastTime)monotonic=false;times.set(row[1],time)}
+    const speeds=numbers.map(r=>r[2]),banks=numbers.map(r=>Math.abs(r[4])),alts=numbers.map(r=>r[1]),fuels=numbers.map(r=>r[6]);
+    const checks={finite,time_monotonic:monotonic,speed_limit:speeds.every(v=>v>=0&&v<=350),
+      bank_limit:banks.every(v=>v<=60),altitude_limit:alts.every(v=>v>=-1),fuel_range:fuels.every(v=>v>=0&&v<=100)};
+    const report={result:Object.values(checks).every(Boolean)?"PASS":"FAIL",generated_at:new Date().toISOString(),
+      source:"browser_demo telemetry CSV",samples:rows.length,checks,
+      limits:{speed_m_s:350,bank_deg:60,min_altitude_m:-1}};
+    download(JSON.stringify(report,null,2),"application/json","flight_test_report_"+stamp+".json");
   };
+  const engineStatus=el("engineStatus"),backend=AeroBackend.createAdapter({onStatus:s=>{
+    engineStatus.textContent=s.connected?"BACKEND: CONNECTED":"ENGINE: LOCAL REAL-TIME";
+    engineStatus.className="pill "+(s.connected?"engine-connected":"engine-local");
+    engineStatus.title=s.message;el("backendDisconnect").disabled=!s.connected;
+  }});
+  el("backendConnect").onclick=async()=>{
+    el("backendConnect").disabled=true;
+    const connected=await backend.connect({kind:el("backendKind").value,url:el("backendUrl").value});
+    el("backendConnect").disabled=false;
+    notify(connected?"Optional backend connected":"Local real-time engine remains active");
+  };
+  el("backendDisconnect").onclick=()=>{backend.disconnect();notify("Local real-time engine active")};
   const flightKeys=new Set(["KeyW","KeyS","KeyA","KeyD","KeyQ","KeyE","Space","ShiftLeft","ShiftRight","KeyB"]);
   window.addEventListener("keydown",e=>{
     if(["INPUT","SELECT","TEXTAREA","SUMMARY"].includes(e.target.tagName))return;
@@ -338,9 +387,8 @@
     const lighting=el("lighting").value;
     if(lighting!==lastBackdrop){
       lastBackdrop=lighting;
-      el("viewport").style.background=lighting==="Night"?"linear-gradient(#101b31,#34445b)":
-        lighting==="Dusk"?"linear-gradient(#805e77,#e6ad8e 60%,#a2a88f)":
-          "linear-gradient(#4985b4,#bddbec 58%,#9aaf94)";
+      el("viewport").style.background=lighting==="Night"?"#202a35":
+        lighting==="Dusk"?"#a57b5c":"#d9b89c";
     }
     renderer.render(scene,camera);
     uiTime+=elapsed;if(uiTime>.25){refresh();uiTime=0}
@@ -348,3 +396,4 @@
   }
   requestAnimationFrame(frame);
 })();
+

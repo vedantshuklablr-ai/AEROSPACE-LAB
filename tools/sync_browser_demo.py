@@ -7,7 +7,7 @@ SOURCE = ROOT / "aero.lab.simulator" / "browser_demo"
 TARGET = ROOT / "browser_demo"
 FILES = (
     "index.html", "style.css", "app.js", "dynamics.js", "operations.js",
-    "mission.js", "world.js", "flight.js", "README.md", "test-browser.js",
+    "mission.js", "world.js", "backend_adapter.js", "flight.js", "README.md", "test-browser.js",
     "test-operations.js", "test-flight.js",
 )
 
@@ -25,3 +25,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

@@ -7,7 +7,18 @@
 extern "C" inline void aero_step(double* s, const double* p, double dt,
     double throttle, double pitchCmd, double bankCmd, double yawCmd,
     double windX, double windZ, double gravity, int brake) {
-    if (!s || !p || !(dt > 0 && dt <= .05) || p[0] <= 0 || p[2] <= 0) return;
+    if (!s || !p || !(dt > 0 && dt <= .05) || !std::isfinite(p[0]) ||
+        !std::isfinite(p[1]) || !std::isfinite(p[2]) || !std::isfinite(p[3]) ||
+        !std::isfinite(p[4]) || !std::isfinite(p[5]) || p[0] <= 0 || p[2] <= 0) return;
+    constexpr double defaults[9]={0.,1.55,0.,0.,0.,0.,0.,0.,1.};
+    for (int i=0;i<9;i++) if (!std::isfinite(s[i])) s[i]=defaults[i];
+    if (!std::isfinite(throttle)) throttle=0.;
+    if (!std::isfinite(pitchCmd)) pitchCmd=0.;
+    if (!std::isfinite(bankCmd)) bankCmd=0.;
+    if (!std::isfinite(yawCmd)) yawCmd=0.;
+    if (!std::isfinite(windX)) windX=0.;
+    if (!std::isfinite(windZ)) windZ=0.;
+    if (!std::isfinite(gravity)) gravity=9.81;
     const auto clamp = [](double x, double a, double b) { return std::clamp(x,a,b); };
     const auto move = [](double x,double target,double rate,double t) {
         return x+std::clamp(target-x,-rate*t,rate*t);
@@ -36,3 +47,4 @@ extern "C" inline void aero_step(double* s, const double* p, double dt,
     } else {s[1]=1.55;s[4]=0;}
     s[8]=clamp(s[8]-clamp(throttle,0,1)*dt/7200,0,1);
 }
+

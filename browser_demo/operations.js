@@ -16,7 +16,10 @@
       const a={id,kind,status:statuses[0],clearance:"MRO SERVICE",bay,
         state:D.initial(bay===null?-225:[-354,-310,-266][bay],bay===null?-145:-143),
         phase:"WAREHOUSE",serviceLeft:0,crew:false,mission:false};
-      if(bay===null){a.phase="APRON";a.state=D.initial(-225,-145-(this.aircraft.length-3)*18)}
+      if(bay===null){
+        const slot=this.aircraft.filter(v=>v.bay===null).length;
+        a.phase="APRON";a.state=D.initial(-355+slot*80,-235);
+      }
       this.aircraft.push(a);this.log(id+" assigned to "+a.phase.toLowerCase());return a;
     }
     claimBay(a){
@@ -26,11 +29,13 @@
       a.bay=bay;return bay;
     }
     service(a){
-      if(a.mission||!["WAREHOUSE","APRON"].includes(a.phase))return;
+      if(a.mission||!["WAREHOUSE","APRON","BAY SERVICE"].includes(a.phase))return;
       if(a.status==="NEEDS CHECK"){
         a.status=statuses[1];a.serviceLeft=12;a.crew=true;a.clearance="MRO SERVICE";
+        a.phase="BAY SERVICE";
       }else if(a.status==="IN SERVICE"&&a.serviceLeft<=0){
         a.status=statuses[2];a.clearance="HOLD";a.crew=false;
+        a.phase=a.bay===null?"APRON":"WAREHOUSE";
       }else if(a.status===statuses[2]){a.status=statuses[0];a.clearance="MRO SERVICE"}
       this.log(a.id+" · "+a.status);
     }
@@ -44,9 +49,9 @@
       }
       if(!this.runway&&this.queue.length){
         const a=this.aircraft.find(v=>v.id===this.queue[0]);
-        if(a&&a.phase==="HOLD"){
+        if(a&&a.phase==="ATC HOLD"){
           this.queue.shift();this.runway=a.id;a.clearance="CLEARED FOR TAKEOFF";
-          a.phase="ALIGN";this.log(a.id+", cleared for takeoff Runway 09");
+          a.phase="ATC CLEARED";this.log(a.id+", cleared for takeoff Runway 09");
         }
       }
     }
@@ -55,7 +60,7 @@
       a.mission=true;a.phase="PUSHBACK";a.clearance="HOLD";this.log(a.id+", pushback authorized");return true;
     }
     hold(a){
-      a.phase="HOLD";a.clearance="HOLD";if(!this.queue.includes(a.id))this.queue.push(a.id);
+      a.phase="ATC HOLD";a.clearance="HOLD";if(!this.queue.includes(a.id))this.queue.push(a.id);
       this.log(a.id+", holding short Runway 09");
     }
     land(a){
@@ -67,3 +72,4 @@
   const api={Operations,statuses};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.AeroOps=api;
 })(globalThis);
+

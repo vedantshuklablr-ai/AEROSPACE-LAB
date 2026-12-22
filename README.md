@@ -1,8 +1,8 @@
 # AeroLab aerospace operations simulator
 
-AeroLab is a browser based 3D airport and maintenance operations demo. Its
-command center shows a procedural maintenance hangar, service bays, apron,
-ATC tower, Runway 09/27, animated ground equipment, and a five aircraft fleet.
+AeroLab is a browser-based 3D airport and maintenance operations demo. Its
+aviation workstation shows a procedural maintenance hangar, service bays,
+apron, ATC tower, Runway 09/27, animated ground equipment, and a five-aircraft fleet.
 The Three.js assets are included locally, so the site does not need Isaac Sim,
 an NVIDIA GPU, a build server, or external assets to start.
 
@@ -10,7 +10,7 @@ an NVIDIA GPU, a build server, or external assets to start.
 
 ## Open the browser simulation
 
-The Vercel ready site is in [browser_demo](browser_demo/). Open
+The Vercel-ready site is in [browser_demo](browser_demo/). Open
 browser_demo/index.html in Chrome, or start a local web server from that
 folder:
 
@@ -18,9 +18,11 @@ folder:
 python -m http.server 8000
 ~~~
 
-Open [http://localhost:8000](http://localhost:8000). Use the fleet controls
-to send a serviced aircraft through its automatic mission, or take manual
-control at takeoff. The included README describes the controls.
+Open [http://localhost:8000](http://localhost:8000). Use the `OPS` drawer to
+service and dispatch an aircraft. `AUTO MISSION` handles the runway circuit
+and return to bay; `MANUAL` enables keyboard flight controls. `HUD +` opens
+telemetry and tower traffic. The browser simulation does not require a backend
+and makes no request at startup.
 
 The original maintained source is
 [aero.lab.simulator/browser_demo](aero.lab.simulator/browser_demo/). Refresh
@@ -99,9 +101,10 @@ python -m pip install -r analytics_python/requirements.txt
 python analytics_python/analyze_flight_logs.py path\to\exported.csv --out analysis_output
 ~~~
 
-The analyzer writes flight_curves.png and safety_report.json. Its PASS
-result means a log passed the configurable demonstration thresholds, not that
-an aircraft is certified for flight.
+The analyzer always writes flight_curves.svg and flight_test_report.json. It
+also writes flight_curves.png when Matplotlib is installed. Its PASS result
+means a log passed the configurable demonstration thresholds, not that an
+aircraft is certified for flight.
 
 ## Run the browser checks
 
@@ -127,3 +130,4 @@ exts/aero.lab.simulator/         Isaac Sim extension
 
 The browser physics are an educational approximation. They do not connect to
 Isaac Sim, PhysX, PX4, ArduPilot, or real aircraft hardware.
+

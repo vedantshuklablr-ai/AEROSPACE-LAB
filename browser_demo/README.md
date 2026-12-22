@@ -1,55 +1,78 @@
-# AeroLab browser command center
+# AeroLab browser simulator
 
-The current Vercel production deployment is
-[browserdemo-theta.vercel.app](https://browserdemo-theta.vercel.app/).
+[Open the live AeroLab site](https://browserdemo-theta.vercel.app/). The static
+Three.js app runs in Chrome and ships its Three.js build locally. The initial
+view is a Golden Hour airfield scene; use `OPS` at the left edge for controls
+and `HUD +` at the upper right for telemetry and tower traffic.
 
-This static Three.js application runs in a current Chrome browser and deploys
-on Vercel without a build step. Three.js is bundled in `vendor/`, so it
-does not load packages or contact a CDN at runtime.
+## Flight and airfield controls
 
-## Run on your computer
+In Ops, select one of five types, dispatch the ground crew, wait 12 simulated
+seconds, then use `MRO release` to clear the aircraft. `AUTO MISSION` runs
+`BAY SERVICE → PUSHBACK → TAXI → ATC CLEARED → TAKEOFF → CLIMB → CRUISE →
+APPROACH → LANDING → ROLLBACK TO BAY`. Select `MANUAL` to take over at takeoff:
+W/S pitch, A/D bank, Q/E yaw, Space/Shift throttle, B brakes. Camera presets
+are available from the controls and number keys 1–7. Lighting, gravity and
+crosswind controls are in Airfield & weather. Gantry Crane toggles the animated
+overhead crane.
 
-Open `index.html` in Chrome. For a local web-server preview, from this
-folder run:
+The local simulator has no backend dependency and makes no network requests
+on startup. `ENGINE: LOCAL REAL-TIME` stays active by default. The optional
+backend section only checks `/health` after you select a backend and press
+`Connect`. It expects an HTTP bridge at the URL you enter; the included C++
+library, Java scheduler and Python analyzer are command-line tools, not HTTP
+servers. A failed connection is caught and the browser simulation continues
+locally. Bridge routes are `/api/physics/step`, `/api/atc/state`, and
+`/api/analytics/report` according to the selected backend.
+
+Click `Export CSV + safety report` after telemetry has started. It downloads
+the browser CSV and a `flight_test_report_*.json` containing finite-value,
+time-order, speed, bank and altitude checks.
+
+## Run locally
+
+Open `index.html` in Chrome, or serve this folder with Python:
 
 ```powershell
 python -m http.server 8000
 ```
 
-Then visit [http://localhost:8000](http://localhost:8000).
+Then open [http://localhost:8000](http://localhost:8000). Vercel uses the
+top-level `browser_demo/` mirror as its static root. From the repository root,
+refresh it after source changes with:
 
-## Fly
+```powershell
+python tools/sync_browser_demo.py
+```
 
-The scene starts with three parked aircraft. Select an aircraft, click
-`Dispatch crew`, wait 12 simulated seconds, and click `Service status` to
-clear it. Press `AUTO MISSION` to taxi, take off, fly a circuit, land, and
-return to a warehouse bay. The active aircraft's dropdown follows the fleet.
+## Companion backends
 
-Click `Manual` for manual input once the cleared aircraft has started its
-mission. Manual control takes over at takeoff. Use W/S for pitch, A/D for
-bank, Q/E for yaw, Space/Shift for throttle, and B for wheel brakes. Choose
-Free Orbit, Hangar Bay Walkthrough, ATC Tower Glass View, Chase Cam, Cockpit
-FPV, Wingtip / Gear-Cam, or Runway Threshold Spotter. Use the on-screen
-numbered buttons or keys 1–7 to switch views. Drag to orbit, shift-drag to
-pan, and scroll to zoom in Free Orbit.
+Build and run the C++17 physics test from the repository root:
 
-The Airfield & Weather panel changes the scene lighting and gravity preset.
-`Trigger crosswind gust` changes the simulated wind. The telemetry panel
-shows speed, altitude, attitude, fuel, phase, runway use, ATC queue, and radio
-messages. Export telemetry as CSV for the Python analysis script.
+```powershell
+cmake -S core_physics_cpp -B build/physics
+cmake --build build/physics --config Release
+ctest --test-dir build/physics -C Release --output-on-failure
+```
 
-The scene uses generated canvas surface maps, a PMREM environment map, a
-procedural sky and local geometry for the runway, warehouse, fleet and ground
-equipment. It does not load external images or models.
+Compile and run the Java 17 runway queue and crew dispatch demo:
 
-## Vercel
+```powershell
+New-Item -ItemType Directory -Force build/java | Out-Null
+javac -d build/java atc_backend_java/src/aerolab/atc/AircraftState.java atc_backend_java/src/aerolab/atc/CrewDispatchService.java atc_backend_java/src/aerolab/atc/ATCScheduler.java
+java -cp build/java aerolab.atc.ATCScheduler
+```
 
-This folder can be set as the Vercel project's Root Directory. Select
-`browser_demo`, leave the framework preset as Other, and leave the build and
-output commands empty. Vercel serves `index.html` as a static site. The
-top-level `browser_demo/` folder is a deployment mirror for this nested
-source. After changing source files, run
-`python tools/sync_browser_demo.py` from the repository root before pushing.
+Analyze a CSV downloaded from the browser:
+
+```powershell
+python analytics_python/analyze_flight_logs.py path\to\aerolab_export.csv --out analysis_output
+```
+
+The analyzer writes `flight_test_report.json` and `flight_curves.svg`. If
+Matplotlib is installed, it also writes `flight_curves.png`. A passing report
+only means the log fits the configured demo limits; it does not certify a
+flight or airframe.
 
 ## Checks
 
@@ -61,6 +84,6 @@ node test-operations.js
 node test-flight.js
 ```
 
-The auto-mission and aircraft aerodynamics are educational, reduced-order
-simulations. They do not connect to Isaac Sim, PhysX, a real flight controller,
-or an aircraft.
+The browser flight model is a reduced-order educational simulation. It does
+not connect to Isaac Sim, PhysX, PX4, ArduPilot, or real aircraft hardware.
+

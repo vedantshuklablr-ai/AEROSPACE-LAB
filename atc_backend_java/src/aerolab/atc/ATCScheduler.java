@@ -9,6 +9,7 @@ public final class ATCScheduler {
     private final CrewDispatchService crews = new CrewDispatchService();
     private String runwayOwner;
     public void register(AircraftState a) {
+        Objects.requireNonNull(a, "aircraft required");
         if (fleet.putIfAbsent(a.id, a) != null) throw new IllegalArgumentException("duplicate id");
     }
     public int assignBay(String id) {
@@ -67,8 +68,21 @@ public final class ATCScheduler {
     public static void main(String[] args) {
         ATCScheduler s = new ATCScheduler();
         AircraftState a = new AircraftState("Aero-01");
-        s.register(a); s.assignBay(a.id); s.service(a.id); s.tick(15);
-        s.requestTakeoff(a.id); System.out.println("Cleared: " + s.clearNext());
-        System.out.println("Runway occupied: " + s.occupied());
+        AircraftState b = new AircraftState("Aero-02");
+        s.register(a); s.register(b);
+        s.assignBay(a.id); s.assignBay(b.id);
+        s.service(a.id); s.service(b.id); s.tick(15);
+        if (a.service != AircraftState.Service.CLEARED || b.service != AircraftState.Service.CLEARED)
+            throw new IllegalStateException("crew dispatch did not complete");
+        s.requestTakeoff(a.id); s.requestTakeoff(b.id);
+        String first=s.clearNext();
+        if (!a.id.equals(first) || !s.occupied() || s.clearNext()!=null)
+            throw new IllegalStateException("runway queue did not serialize takeoffs");
+        s.releaseRunway(first);
+        String second=s.clearNext();
+        if (!b.id.equals(second)) throw new IllegalStateException("second aircraft was not cleared");
+        System.out.println("Crew dispatch: Aero-01 and Aero-02 cleared");
+        System.out.println("Runway queue: Aero-01 then Aero-02; second clearance="+second);
     }
 }
+

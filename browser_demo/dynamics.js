@@ -7,11 +7,17 @@
     Evtol:{label:"eVTOL Air Taxi",mass:2200,thrust:27000,stall:25,cruise:65,area:18,cd:.04},
     Cargo:{label:"Heavy Cargo Freighter",mass:220000,thrust:850000,stall:72,cruise:225,area:360,cd:.025}
   };
-  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const finite=(x,fallback=0)=>Number.isFinite(x)?x:fallback;
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,finite(x,a)));
   const move=(x,t,r,dt)=>x+clamp(t-x,-r*dt,r*dt);
   const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
-  function step(s,p,dt,cmd){
+  function step(s,p,dt,cmd={}){
     if(!(dt>0&&dt<=.05))return;
+    if(!s||!p||!Number.isFinite(p.mass)||p.mass<=0||!Number.isFinite(p.stall)||p.stall<=0)return;
+    const defaults={x:0,y:1.55,z:0,speed:0,vertical:0,heading:0,pitch:0,bank:0,fuel:1};
+    for(const [key,value] of Object.entries(defaults))if(!Number.isFinite(s[key]))s[key]=value;
+    for(const key of ["throttle","pitch","bank","yaw","windX","windZ","gravity"])
+      if(!Number.isFinite(cmd[key]))cmd[key]=key==="gravity"?9.81:0;
     const {throttle=0,pitch=0,bank=0,yaw=0,windX=0,windZ=0,gravity=9.81,brake=false}=cmd;
     s.throttle=clamp(throttle,0,1);
     const ground=s.y<=1.55&&s.vertical<=0;
@@ -40,6 +46,7 @@
   function initial(x=-310,z=-110,heading=Math.PI/2){
     return {x,y:1.55,z,speed:0,vertical:0,heading,pitch:0,bank:0,fuel:1};
   }
-  const api={fleet,clamp,wrap,step,initial};
+  const api={fleet,clamp,wrap,step,initial,finite};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.AeroDynamics=api;
 })(globalThis);
+

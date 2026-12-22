@@ -4,18 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101c2b">
-  <title>AeroLab | Command Center</title>
+  <title>AeroLab | MRO and Flight Test</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="hud-collapsed">
   <div id="viewport" aria-label="Interactive 3D aerospace airfield"></div>
   <header class="glass brand">
-    <div class="mark">A</div>
-    <div><div class="eyebrow">AEROLAB / OPERATIONS</div><h1>Command Center</h1></div>
-    <span id="live" class="pill"><i></i> LIVE</span>
+    <div class="mark">AL</div>
+    <div><div class="eyebrow">MRO / FLIGHT TEST</div><h1>AeroLab</h1></div>
+    <span class="airport-tag">RWY 09/27 · QNH 1013</span>
+    <span id="live" class="pill status-good"><i></i> SIM LIVE</span>
+    <span id="engineStatus" class="pill engine-local"><i></i>ENGINE: LOCAL REAL-TIME</span>
   </header>
-  <aside class="glass controls" aria-label="Operations controls">
-    <details open>
+  <button id="panelToggle" class="drawer-tab" type="button" aria-controls="opsPanel" aria-expanded="false">OPS ›</button>
+  <button id="hudToggle" class="hud-toggle" type="button" aria-controls="telemetryPanel atcPanel" aria-expanded="false">HUD +</button>
+  <aside id="opsPanel" class="glass controls" aria-label="Operations controls">
+    <details>
       <summary>Fleet &amp; maintenance</summary>
       <div class="section">
         <label for="kind">Aircraft type</label>
@@ -27,22 +31,24 @@
           <option value="Cargo">Heavy Cargo Freighter</option>
         </select><button id="spawn">Spawn</button></div>
         <label for="fleet">Active aircraft</label><select id="fleet"></select>
-        <div class="status" id="serviceStatus">NEEDS CHECK</div>
-        <div class="row"><button id="service">Service status</button><button id="crew">Dispatch crew</button></div>
-        <div class="row"><button id="gantry">Gantry: on</button><button id="send">Send to runway</button></div>
+        <div class="status" id="serviceStatus">BAY 1 — MRO / NEEDS CHECK</div>
+        <div class="row"><button id="service">MRO release</button><button id="crew">Dispatch Crew</button></div>
+        <div class="row"><button id="gantry">Stop Gantry Crane</button><button id="send">Send to runway</button></div>
       </div>
     </details>
-    <details open>
+    <details>
       <summary>Flight operations</summary>
       <div class="section">
-        <div class="row"><button id="auto" class="primary">AUTO MISSION</button><button id="manual">Manual</button></div>
+        <div class="row"><button id="auto" class="primary">AUTO MISSION</button><button id="manual">MANUAL</button></div>
         <label for="power">Throttle <b id="throttle">0%</b></label>
         <input type="range" id="power" min="0" max="100" value="0">
         <p class="hint">W/S pitch · A/D bank · Q/E yaw<br>Space/Shift throttle · B brakes</p>
         <label for="camera">Camera</label>
         <select id="camera"><option value="Free">Free Orbit</option><option value="Warehouse">Warehouse Interior</option>
           <option value="ATC">ATC Tower View</option><option value="Chase">Chase Cam</option>
-          <option value="Cockpit">Cockpit FPV</option></select>
+          <option value="Cockpit">Cockpit FPV</option><option value="Wingtip">Wingtip / Gear-Cam</option>
+          <option value="Spotter">Runway Threshold Spotter</option></select>
+        <div class="camera-grid" id="cameraButtons" aria-label="Camera presets"></div>
       </div>
     </details>
     <details>
@@ -57,37 +63,62 @@
         <p id="wind" class="hint">Wind 270° / 8 kt</p>
       </div>
     </details>
+    <details>
+      <summary>Optional local backend</summary>
+      <div class="section">
+        <label for="backendKind">Backend adapter</label>
+        <select id="backendKind"><option value="cpp">C++ physics bridge</option>
+          <option value="java">Java ATC bridge</option><option value="python">Python analytics bridge</option></select>
+        <label for="backendUrl">Local bridge URL</label>
+        <input id="backendUrl" type="url" value="http://127.0.0.1:8765" autocomplete="url">
+        <div class="row"><button id="backendConnect">Connect</button><button id="backendDisconnect" disabled>Disconnect</button></div>
+        <p class="hint">The browser simulation stays local. Connect checks an explicitly started HTTP bridge at /health.</p>
+      </div>
+    </details>
     <div class="section footer">
       <div class="row"><button id="pause">Pause</button><button id="reset">Reset all</button></div>
-      <button id="export">Export telemetry CSV</button>
-      <p class="hint">Drag to orbit · Scroll to zoom</p>
+      <button id="export">Export CSV + safety report</button>
+      <p class="hint">Drag to orbit · Shift+drag to pan · Scroll to zoom<br>Camera keys 1–7</p>
     </div>
   </aside>
-  <aside class="glass telemetry" aria-label="Live telemetry">
-    <div class="eyebrow">FLIGHT DATA</div><h2>Live telemetry</h2>
-    <div class="metric"><span>Airspeed</span><strong id="speed">—</strong></div>
-    <div class="metric"><span>Altitude</span><strong id="alt">—</strong></div>
-    <div class="metric"><span>Heading</span><strong id="heading">—</strong></div>
-    <div class="metric"><span>Pitch / roll / yaw</span><strong id="attitude">—</strong></div>
-    <div class="metric"><span>Fuel</span><strong id="fuel">—</strong></div>
-    <div class="metric"><span>Phase</span><strong id="phase">—</strong></div>
-    <div class="metric"><span>Mode</span><strong id="mode">AUTO</strong></div>
+  <aside id="telemetryPanel" class="glass telemetry" aria-label="Live telemetry">
+    <div class="eyebrow">FLIGHT DATA</div><h2>Aircraft state</h2>
+    <div class="metric"><span>TAS / GS</span><strong id="speed">—</strong></div>
+    <div class="metric"><span>ALT / AGL</span><strong id="alt">—</strong></div>
+    <div class="metric"><span>HDG</span><strong id="heading">—</strong></div>
+    <div class="metric"><span>PITCH / ROLL / YAW</span><strong id="attitude">—</strong></div>
+    <div class="metric"><span>FUEL</span><strong id="fuel">—</strong></div>
+    <div class="metric"><span>PHASE</span><strong id="phase">—</strong></div>
+    <div class="metric"><span>CTRL</span><strong id="mode">AUTO</strong></div>
     <canvas id="map" width="360" height="200" aria-label="Airfield traffic map"></canvas>
   </aside>
-  <aside class="glass atc" aria-label="Air traffic control">
-    <div class="eyebrow">GROUND FREQUENCY</div>
-    <div class="row atc-head"><h2>ATC operations</h2><span id="runway" class="pill">CLEAR</span></div>
-    <div class="metric"><span>Runway 09/27</span><strong id="owner">—</strong></div>
-    <div class="metric"><span>Holding queue</span><strong id="queue">Empty</strong></div>
+  <aside id="atcPanel" class="glass atc" aria-label="Air traffic control">
+    <div class="eyebrow">GROUND / TOWER</div>
+    <div class="row atc-head"><h2>ATC</h2><span id="runway" class="pill">CLEAR</span></div>
+    <div class="metric"><span>RWY 09/27</span><strong id="owner">—</strong></div>
+    <div class="metric"><span>HOLDING</span><strong id="queue">Empty</strong></div>
     <div id="radio" aria-live="off"></div>
   </aside>
   <div id="notice" role="status"></div>
+  <div class="cockpit-overlay" id="cockpitOverlay" hidden aria-hidden="true">
+    <div class="windshield-frame"></div>
+    <div class="cockpit-horizon"><i></i><span>— 0° —</span><i></i></div>
+    <div class="cockpit-rail"></div>
+  </div>
   <div id="error" hidden>WebGL could not start. Enable hardware acceleration in Chrome and reload.</div>
+  <script>
+    (()=>{const warn=console.warn.bind(console);console.warn=(...args)=>{
+      if(typeof args[0]==="string"&&args[0].startsWith('Scripts "build/three.js" and "build/three.min.js" are deprecated'))return;
+      warn(...args);
+    }})();
+  </script>
   <script src="vendor/three.min.js"></script>
   <script src="dynamics.js"></script>
   <script src="operations.js"></script>
   <script src="mission.js"></script>
   <script src="world.js"></script>
+  <script src="backend_adapter.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
+
