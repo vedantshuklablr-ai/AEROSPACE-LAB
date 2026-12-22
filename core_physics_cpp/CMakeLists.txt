@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.16)
+project(aerolab_physics LANGUAGES CXX)
+add_library(aerolab_physics STATIC flight_dynamics.cpp)
+target_compile_features(aerolab_physics PUBLIC cxx_std_17)
+target_include_directories(aerolab_physics PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(EMSCRIPTEN)
+  add_executable(aerolab_wasm flight_dynamics.cpp)
+  target_compile_features(aerolab_wasm PRIVATE cxx_std_17)
+  target_link_options(aerolab_wasm PRIVATE
+    "-sEXPORTED_FUNCTIONS=['_aero_step_export','_malloc','_free']"
+    "-sMODULARIZE=1" "-sEXPORT_NAME=createAeroPhysics" "--no-entry")
+  set_target_properties(aerolab_wasm PROPERTIES SUFFIX ".js")
+else()
+  enable_testing()
+  add_executable(physics_test physics_test.cpp)
+  target_link_libraries(physics_test PRIVATE aerolab_physics)
+  add_test(NAME physics_test COMMAND physics_test)
+endif()

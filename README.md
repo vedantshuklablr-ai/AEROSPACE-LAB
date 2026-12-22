@@ -1,105 +1,129 @@
-# AEROSPACE-LAB
+# AeroLab aerospace operations simulator
 
-A procedural aerospace factory and airfield lab for NVIDIA Isaac Sim.
-The extension includes civilian aircraft operations, UAV and CubeSat
-controllers, digital-twin physics estimates, synthetic sensors and telemetry.
+AeroLab is a browser based 3D airport and maintenance operations demo. Its
+command center shows a procedural maintenance hangar, service bays, apron,
+ATC tower, Runway 09/27, animated ground equipment, and a five aircraft fleet.
+The Three.js assets are included locally, so the site does not need Isaac Sim,
+an NVIDIA GPU, a build server, or external assets to start.
 
-## View in a browser
+**Live site:** [browserdemo-theta.vercel.app](https://browserdemo-theta.vercel.app/)
 
-- [Project website](https://vedantshuklablr-ai.github.io/AEROSPACE-LAB/)
-- [Interactive CubeSat docking demo](https://vedantshuklablr-ai.github.io/AEROSPACE-LAB/docking.html)
-- [Factory and airfield concept preview](exts/aero.lab.simulator/scene-preview.svg)
-- [Browse the Python source](exts/aero.lab.simulator/aero/lab/simulator/)
+## Open the browser simulation
 
-The browser demo runs a standalone JavaScript docking simulation. The
-factory preview is an illustration. The full USD scene, PhysX simulation,
-RTX sensors and control panel require Isaac Sim.
+The Vercel ready site is in [browser_demo](browser_demo/). Open
+browser_demo/index.html in Chrome, or start a local web server from that
+folder:
 
-If the website is unavailable, enable GitHub Pages in repository Settings
-→ Pages → Deploy from a branch → `main` → `/docs` → Save. GitHub publishes
-the site after its deployment completes. The repository must be eligible
-for Pages.
+~~~powershell
+python -m http.server 8000
+~~~
 
-## Download the project
+Open [http://localhost:8000](http://localhost:8000). Use the fleet controls
+to send a serviced aircraft through its automatic mission, or take manual
+control at takeoff. The included README describes the controls.
 
-On GitHub, select Code → Download ZIP, then extract it. Alternatively,
-clone it in a terminal.
+The original maintained source is
+[aero.lab.simulator/browser_demo](aero.lab.simulator/browser_demo/). Refresh
+the Vercel folder after source edits with
+python tools/sync_browser_demo.py.
 
-```bash
-git clone https://github.com/vedantshuklablr-ai/AEROSPACE-LAB.git
-cd AEROSPACE-LAB
-```
+## Deploy on Vercel
 
-## Open the browser demo locally
+### Vercel CLI
 
-Open `docs/docking.html` in Chrome, Edge or Firefox. Press Play.
-The separate source files for the demo are in
-`exts/aero.lab.simulator/browser_demo/`.
+Install Node.js and the Vercel CLI, sign in, then from this repository run:
 
-To serve the website from a terminal, run this from the project root.
+~~~powershell
+npm install --global vercel
+vercel login
+vercel --cwd browser_demo
+~~~
 
-```bash
-python -m http.server 8000 --directory docs
-```
+For a production deployment, run vercel --cwd browser_demo --prod.
 
-Then visit [http://localhost:8000](http://localhost:8000).
-On Windows, use `py` in place of `python` if needed.
+### Vercel dashboard
 
-## Run the full project in Isaac Sim
+Import the GitHub repository
+[vedantshuklablr-ai/AEROSPACE-LAB](https://github.com/vedantshuklablr-ai/AEROSPACE-LAB)
+in Vercel. Set **Root Directory** to browser_demo, framework preset to
+**Other**, and leave build and output commands empty. Deploy the project.
+Vercel then gives the site a public *.vercel.app address.
 
-1. Install [NVIDIA Isaac Sim](https://docs.isaacsim.omniverse.nvidia.com/latest/installation/download.html)
-   on a supported RTX system. The synthetic sensor code targets Isaac Sim 6.x.
-2. Open a Z-up USD stage with metersPerUnit set to 1 and at most one PhysicsScene.
-3. In Window → Extensions, add the full path to the project's `exts` folder
-   to Extension Search Paths and enable `aero.lab.simulator`.
-4. With the timeline stopped, open AeroLab Control Panel and select
-   Build Factory + Airfield. Choose an aircraft and select Spawn Selected Aircraft.
-5. Select Earth and Auto Mission, then press Play. Toggle the assembly line
-   or select Manual (WASD) as desired.
+## Optional C++17 flight engine
 
-See the [extension guide](exts/aero.lab.simulator/README.md) for sensor
-controls, logging, cameras and manual flight keys.
+The browser demo uses the JavaScript engine in browser_demo/dynamics.js
+immediately. core_physics_cpp/ contains the matching reduced-order C++17
+engine with an Emscripten export.
 
-### Launch from the terminal
+Native test build with CMake:
 
-From the Isaac Sim installation directory, replace the path below with your
-absolute project path.
+~~~powershell
+cmake -S core_physics_cpp -B build/physics
+cmake --build build/physics --config Release
+ctest --test-dir build/physics -C Release --output-on-failure
+~~~
 
-Windows PowerShell
+To produce WebAssembly when Emscripten is installed:
 
-```powershell
-.\isaac-sim.bat --ext-folder "C:\path\to\AEROSPACE-LAB\exts" --enable aero.lab.simulator
-```
+~~~powershell
+emcmake cmake -S core_physics_cpp -B build/wasm
+cmake --build build/wasm --config Release
+~~~
 
-Linux
+The export is aero_step_export in core_physics_cpp/flight_dynamics.cpp.
+The browser fallback and native code use SI units and the same fleet
+parameters. The C++ module is optional for static site hosting.
 
-```bash
-./isaac-sim.sh --ext-folder /path/to/AEROSPACE-LAB/exts --enable aero.lab.simulator
-```
+## Optional Java 17 ATC scheduler
 
-## Sensor datasets
+The standalone Java example models three service bays and a single-runway
+clearance queue:
 
-Enable Chase RGB or Cockpit RGB and optionally RTX LiDAR and IMU in the
-panel. Enable Labeled Capture to export PNGs, segmentation arrays, LiDAR
-arrays when available and JSON metadata. Start CSV Recording for flight
-telemetry. Outputs go to `demo_logs/` under the extension root by default.
-Set `AEROLAB_LOG_DIR` to a writable directory to change the destination.
-Render and physics samples may have different timestamps.
+~~~powershell
+New-Item -ItemType Directory -Force build/java | Out-Null
+javac -d build/java atc_backend_java/src/aerolab/atc/AircraftState.java atc_backend_java/src/aerolab/atc/CrewDispatchService.java atc_backend_java/src/aerolab/atc/ATCScheduler.java
+java -cp build/java aerolab.atc.ATCScheduler
+~~~
+
+The hosted browser site runs its own local JavaScript operations scheduler.
+The Java sample is not a network service and the browser does not call it.
+
+## Analyze exported flight telemetry
+
+Python 3.10 or later is recommended:
+
+~~~powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r analytics_python/requirements.txt
+python analytics_python/analyze_flight_logs.py path\to\exported.csv --out analysis_output
+~~~
+
+The analyzer writes flight_curves.png and safety_report.json. Its PASS
+result means a log passed the configurable demonstration thresholds, not that
+an aircraft is certified for flight.
+
+## Run the browser checks
+
+With Node.js:
+
+~~~powershell
+node browser_demo/test-browser.js
+node browser_demo/test-operations.js
+node browser_demo/test-flight.js
+~~~
 
 ## Project layout
 
-```text
-docs/                         Browser website and standalone docking demo
-exts/aero.lab.simulator/
-  config/extension.toml       Kit extension configuration
-  aero/lab/simulator/         Builders, controllers, sensors and panel
-  browser_demo/               JavaScript demo source
-  scene-preview.svg           Factory layout illustration
-```
+~~~text
+browser_demo/                    Vercel deploy root and static website
+aero.lab.simulator/browser_demo/ maintained browser demo source
+core_physics_cpp/                C++17 reduced-order flight dynamics
+atc_backend_java/                Java 17 ATC and service example
+analytics_python/                CSV plots and threshold report
+tools/sync_browser_demo.py       refreshes Vercel static folder
+exts/aero.lab.simulator/         Isaac Sim extension
+~~~
 
-## Validation and limitations
-
-Python syntax was checked. Live Isaac Sim rendering, sensor capture and
-flight dynamics still require testing on an installed Isaac Sim system.
-Aerodynamic coefficients and inertia are estimates for visualization and
-training experiments. Calibrate them before engineering use.
+The browser physics are an educational approximation. They do not connect to
+Isaac Sim, PhysX, PX4, ArduPilot, or real aircraft hardware.
