@@ -3,7 +3,7 @@
   "use strict";
   const el=id=>document.getElementById(id);
   const D=AeroDynamics, M=AeroMission, ops=new AeroOps.Operations();
-  let renderer,world;
+  let renderer,world,contextLost=false;
   try {
     renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:"high-performance"});
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));
@@ -15,15 +15,37 @@
     el("viewport").appendChild(renderer.domElement);
     world=buildAeroWorld(THREE,renderer);
   } catch(error) {
+    const detail=error instanceof Error?error.message:String(error);
+    const webglFailure=/webgl|context|graphics/i.test(detail);
+    el("errorMessage").textContent=webglFailure?
+      "3D graphics could not start. Check that WebGL is enabled and your browser and graphics drivers are up to date. "+detail:
+      "The 3D scene could not initialize. Refresh to try again. "+detail;
+    el("retryGraphics").onclick=()=>window.location.reload();
     el("error").hidden=false;
+    if(renderer){
+      renderer.dispose();
+      if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);
+    }
     console.error(error);
     return;
   }
-  const {scene,camera}=world, models=new Map(), keys=new Set();
+  const rendererCanvas=renderer.domElement;
+  rendererCanvas.addEventListener("webglcontextlost",event=>{
+    event.preventDefault();contextLost=true;
+    el("errorMessage").textContent="3D graphics were interrupted. Waiting for the browser to restore WebGL.";
+    el("retryGraphics").hidden=true;el("error").hidden=false;
+  });
+  rendererCanvas.addEventListener("webglcontextrestored",()=>{
+    renderer.resetState();contextLost=false;
+    el("error").hidden=true;el("retryGraphics").hidden=false;
+  });
+  const {scene,camera,airportLocations,airportMarkers}=world, models=new Map(), keys=new Set();
   const step=1/120, rad=180/Math.PI;
+  const defaultOrbit=()=>({theta:2.80,phi:1.35,radius:520,target:new THREE.Vector3(205,12,320)});
   let selected=ops.aircraft[0].id,paused=false,crane=true,gust=0,simTime=0,
       accumulator=0,last=0,uiTime=0,sampleTime=0,rows=[],noticeTimer=0,lastBackdrop="";
-  let orbit={theta:.53,phi:1.16,radius:610,target:new THREE.Vector3(-175,0,-40)};
+  let orbit=defaultOrbit(),cameraMode="",viewMode="3d",selectedAirportLocation="airport-overview";
+  const locationById=new Map(airportLocations.map(location=>[location.id,location]));
   const selectedAircraft=()=>ops.aircraft.find(a=>a.id===selected);
   function notify(message){
     el("notice").textContent=message;el("notice").classList.add("show");
@@ -122,11 +144,13 @@
       world.tug.rotation.y=-s.heading;
     }
   }
-  let cameraMode="",lookPoint=new THREE.Vector3();
+  let lookPoint=new THREE.Vector3();
   function updateCamera(elapsed){
     const a=selectedAircraft(),s=a.state,mode=el("camera").value;
     const aircraft=models.get(a.id),position=new THREE.Vector3(),target=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
-    if(mode==="Free"){
+    if(mode==="Overview"){
+      position.set(-180,2450,-1450);target.set(0,0,240);
+    }else if(mode==="Free"){
       const {theta,phi,radius,target:pivot}=orbit;
       position.set(pivot.x+radius*Math.sin(phi)*Math.sin(theta),
         pivot.y+radius*Math.cos(phi),pivot.z+radius*Math.sin(phi)*Math.cos(theta));
@@ -173,6 +197,174 @@
     camera.up.lerp(up,1-Math.exp(-Math.max(elapsed,.001)*8)).normalize();
     camera.lookAt(lookPoint);
   }
+  function setViewMode(next){
+    viewMode=next;
+    document.body.classList.toggle("blueprint-mode",next==="blueprint");
+    document.body.classList.toggle("panel-open",el("opsPanel").classList.contains("open"));
+    el("blueprint").hidden=next!=="blueprint";
+    if(next==="overview"){
+      el("camera").value="Overview";cameraMode="AirportOverview";
+    }else if(next==="blueprint"){
+      if(el("camera").value==="Overview")el("camera").value="Free";
+      drawBlueprint();cameraMode="Blueprint";
+    }else{
+      if(el("camera").value==="Overview")el("camera").value="Free";
+      cameraMode="AirportNavigation";
+    }
+    document.querySelectorAll(".view-mode").forEach(button=>{
+      const active=button.dataset.view===next;
+      button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
+    });
+    refresh();
+  }
+  function selectAirportLocation(id){
+    const location=locationById.get(id);
+    if(!location)return;
+    selectedAirportLocation=id;
+    document.querySelectorAll("#airportNav [data-location]").forEach(button=>{
+      const active=button.dataset.location===id;
+      button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
+    });
+    if(id==="environment-settings"){
+      el("environmentDetails").open=true;
+      id="airport-overview";
+    }else if(id==="camera-settings"){
+      el("cameraDetails").open=true;
+      id="airport-overview";
+    }
+    const focus=locationById.get(id)||locationById.get("airport-overview");
+    if(id==="airport-overview"){
+      setViewMode("overview");
+      notify("BLR airport overview · illustrative layout");
+      return;
+    }
+    setViewMode("3d");
+    el("camera").value="Free";
+    orbit.theta=.53;orbit.phi=1.05;orbit.radius=focus.radius;
+    orbit.target.set(focus.x,1.5,focus.z);
+    cameraMode="AirportNavigation";
+    notify("Camera focus · "+focus.label);
+  }
+  function buildAirportNavigation(){
+    const nav=el("airportNav");
+    for(const location of airportLocations){
+      const button=document.createElement("button");
+      button.type="button";button.dataset.location=location.id;
+      button.textContent=location.label;button.setAttribute("aria-pressed","false");
+      button.onclick=()=>selectAirportLocation(location.id);
+      nav.appendChild(button);
+    }
+  }
+  buildAirportNavigation();
+  document.querySelectorAll(".view-mode").forEach(button=>{
+    button.onclick=()=>setViewMode(button.dataset.view);
+  });
+  el("quality").onchange=()=>{
+    const level=world.setQuality(el("quality").value);
+    el("quality").value=level;
+    maxPixelRatio=Math.min(devicePixelRatio||1,{low:.8,medium:1,high:1.35}[level]);
+    renderPixelRatio=maxPixelRatio;renderer.setPixelRatio(renderPixelRatio);resize();
+    notify("Graphics quality · "+level.toUpperCase());
+  };
+  const blueprintCanvas=el("blueprint");
+  blueprintCanvas.addEventListener("pointerdown",event=>{
+    blueprintView.dragging=true;blueprintView.startX=event.clientX;blueprintView.startY=event.clientY;
+    blueprintView.lastX=event.clientX;blueprintView.lastY=event.clientY;
+    blueprintCanvas.setPointerCapture(event.pointerId);
+  });
+  blueprintCanvas.addEventListener("pointermove",event=>{
+    if(!blueprintView.dragging)return;
+    blueprintView.offsetX+=event.clientX-blueprintView.lastX;
+    blueprintView.offsetY+=event.clientY-blueprintView.lastY;
+    blueprintView.lastX=event.clientX;blueprintView.lastY=event.clientY;drawBlueprint();
+  });
+  blueprintCanvas.addEventListener("pointerup",event=>{
+    const moved=Math.hypot(event.clientX-blueprintView.startX,event.clientY-blueprintView.startY);
+    blueprintView.dragging=false;
+    if(moved>7)return;
+    const rect=blueprintCanvas.getBoundingClientRect(),width=rect.width||innerWidth,height=rect.height||innerHeight;
+    const scale=Math.min(width/2700,height/2150)*.96*blueprintView.zoom;
+    const worldX=(event.clientX-rect.left-width/2-blueprintView.offsetX)/scale;
+    const worldZ=40-(event.clientY-rect.top-height/2-blueprintView.offsetY)/scale;
+    const nearest=airportLocations.filter(location=>!location.id.endsWith("settings"))
+      .map(location=>({location,distance:Math.hypot(location.x-worldX,location.z-worldZ)}))
+      .sort((a,b)=>a.distance-b.distance)[0];
+    if(nearest&&nearest.distance<55)selectAirportLocation(nearest.location.id);
+  });
+  blueprintCanvas.addEventListener("pointercancel",()=>{blueprintView.dragging=false});
+  blueprintCanvas.addEventListener("wheel",event=>{
+    event.preventDefault();
+    blueprintView.zoom=D.clamp(blueprintView.zoom*Math.exp(-event.deltaY*.001),.45,3);
+    drawBlueprint();
+  },{passive:false});
+  function resizeBlueprint(){if(viewMode==="blueprint")drawBlueprint()}
+  const blueprintView={zoom:1,offsetX:0,offsetY:0,dragging:false,startX:0,startY:0,lastX:0,lastY:0};
+  function drawBlueprint(){
+    const canvas=el("blueprint"),ctx=canvas.getContext("2d"),rect=canvas.getBoundingClientRect();
+    const width=Math.max(1,rect.width||innerWidth),height=Math.max(1,rect.height||innerHeight);
+    const ratio=Math.min(devicePixelRatio||1,2);
+    if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){
+      canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+    }
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    ctx.fillStyle="#091722";ctx.fillRect(0,0,width,height);
+    ctx.strokeStyle="rgba(90,145,164,.10)";ctx.lineWidth=1;
+    for(let x=0;x<width;x+=32){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,height);ctx.stroke()}
+    for(let y=0;y<height;y+=32){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(width,y);ctx.stroke()}
+    const scale=Math.min(width/2700,height/2150)*.96*blueprintView.zoom;
+    const centerX=width/2+blueprintView.offsetX,centerY=height/2+blueprintView.offsetY;
+    const X=x=>centerX+x*scale,Y=z=>centerY-(z-40)*scale;
+    ctx.save();ctx.translate(X(0),Y(0));ctx.scale(scale,-scale);ctx.translate(0,0);
+    ctx.strokeStyle="rgba(108,167,174,.34)";ctx.lineWidth=2/scale;ctx.setLineDash([12/scale,9/scale]);
+    ctx.strokeRect(-1200,-960,2400,1920);ctx.setLineDash([]);
+    ctx.fillStyle="#242d33";ctx.strokeStyle="#72838a";ctx.lineWidth=2/scale;
+    for(const z of [0,650]){
+      ctx.fillRect(-950,z-29,1900,58);ctx.strokeRect(-950,z-29,1900,58);
+      ctx.strokeStyle="#e9e9d8";ctx.lineWidth=1.4/scale;
+      ctx.beginPath();ctx.moveTo(-900,z);ctx.lineTo(900,z);ctx.stroke();
+      for(let x=-800;x<800;x+=70){ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(x+34,z);ctx.stroke()}
+      ctx.strokeStyle="#9fadb0";ctx.lineWidth=1.5/scale;
+      ctx.fillStyle="#b9c9cd";ctx.font=`${20/scale}px ui-monospace,Consolas,monospace`;
+      ctx.save();ctx.scale(1,-1);ctx.fillText(z===0?"09L / 27R":"09R / 27L",-115,z+5);ctx.restore();
+    }
+    ctx.strokeStyle="#d3ae50";ctx.lineWidth=13/scale;
+    for(const z of [78,285,520,572]){
+      ctx.beginPath();ctx.moveTo(-860,z);ctx.lineTo(860,z);ctx.stroke();
+    }
+    for(const x of [-760,-420,0,420,760]){
+      ctx.beginPath();ctx.moveTo(x,78);ctx.lineTo(x,520);ctx.stroke();
+    }
+    ctx.fillStyle="rgba(202,218,206,.24)";ctx.strokeStyle="#6e9890";ctx.lineWidth=2/scale;
+    ctx.fillRect(-380,95,760,175);ctx.strokeRect(-380,95,760,175);
+    ctx.fillRect(-350,250,700,170);ctx.strokeRect(-350,250,700,170);
+    ctx.fillStyle="rgba(77,119,105,.38)";
+    ctx.fillRect(-280,198,250,74);ctx.fillRect(60,291,290,86);
+    ctx.fillStyle="rgba(189,202,198,.56)";ctx.strokeStyle="#8eb9ac";
+    ctx.fillRect(450,82,190,115);ctx.strokeRect(450,82,190,115);
+    ctx.fillStyle="rgba(181,156,102,.14)";ctx.strokeStyle="rgba(213,190,128,.55)";
+    ctx.fillRect(-470,-710,940,250);ctx.strokeRect(-470,-710,940,250);
+    ctx.strokeStyle="#526c71";ctx.lineWidth=25/scale;
+    for(const z of [-800,900]){ctx.beginPath();ctx.moveTo(-1200,z);ctx.lineTo(1200,z);ctx.stroke()}
+    ctx.restore();
+    ctx.font="700 10px ui-monospace,Consolas,monospace";
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    const blueprintLocations=airportLocations.filter(location=>
+      !["environment-settings","camera-settings"].includes(location.id));
+    for(const location of blueprintLocations){
+      const x=X(location.x),y=Y(location.z),active=location.id===selectedAirportLocation;
+      ctx.fillStyle=active?"#ffc454":"#57d99b";
+      ctx.strokeStyle=active?"#ffc454":"rgba(87,217,155,.44)";ctx.lineWidth=1;
+      ctx.beginPath();ctx.arc(x,y,active?6:4,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(x,y,active?13:10,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle=active?"#ffdb8d":"#bfd1d3";
+      ctx.fillText(location.label.toUpperCase(),x,y-15);
+    }
+    ctx.textAlign="left";ctx.textBaseline="top";
+    ctx.fillStyle="#d6b66e";ctx.font="700 11px ui-monospace,Consolas,monospace";
+    ctx.fillText("BLR / VOBL  ·  SCHEMATIC AIRPORT PLAN",18,16);
+    ctx.fillStyle="#8ea4a9";ctx.font="10px ui-monospace,Consolas,monospace";
+    ctx.fillText("APPROXIMATE, NOT FOR NAVIGATION  ·  WHEEL TO ZOOM  ·  DRAG TO PAN",18,34);
+  }
   function map(){
     const c=el("map"),ctx=c.getContext("2d"),w=c.width,h=c.height;
     ctx.fillStyle="#102236";ctx.fillRect(0,0,w,h);
@@ -202,6 +394,13 @@
       Math.round((90-heading*rad+720)%360)%360+"°");
     put("fuel",(fuel*100).toFixed(1)+"%");put("phase",a.phase);
     put("mode",a.manual?"MANUAL":"AUTO");
+    const viewLabel=viewMode==="blueprint"?"BLUEPRINT":viewMode==="overview"?"AERIAL OVERVIEW":"3D AIRPORT";
+    put("viewStatus",viewLabel);
+    put("cameraStatus",viewMode==="blueprint"?"BLUEPRINT":viewMode==="overview"?"CINEMATIC AERIAL":el("camera").value.toUpperCase());
+    document.querySelectorAll("#airportNav [data-location]").forEach(button=>{
+      const active=button.dataset.location===selectedAirportLocation;
+      button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));
+    });
     const bay=a.bay===null?"APRON":"BAY "+(a.bay+1);
     put("serviceStatus",bay+" — "+(a.status==="IN SERVICE"?"MRO / ":"")+a.status+
       (a.serviceLeft>0?" · "+Math.ceil(a.serviceLeft)+"s":""));
@@ -254,7 +453,21 @@
     button.textContent=label;button.onclick=()=>{el("camera").value=mode;refresh()};
     el("cameraButtons").appendChild(button);
   }
-  el("camera").onchange=()=>{refresh();el("camera").blur()};
+  el("camera").onchange=()=>{
+    if(el("camera").value==="Overview")setViewMode("overview");
+    else{
+      if(viewMode==="overview")setViewMode("3d");
+      refresh();
+    }
+    el("camera").blur();
+  };
+  el("cameraReset").onclick=()=>{
+    el("camera").value="Free";orbit=defaultOrbit();cameraMode="CameraReset";
+    selectedAirportLocation="airport-overview";
+    setViewMode("3d");
+    camera.position.set(0,0,0);lookPoint.set(0,0,0);refresh();
+    notify("Camera view reset");
+  };
   el("service").onclick=()=>{ops.service(selectedAircraft());refresh()};
   el("crew").onclick=()=>{
     const a=selectedAircraft();
@@ -265,13 +478,51 @@
   el("gantry").onclick=()=>{crane=!crane;el("gantry").textContent=crane?"Stop Gantry Crane":"Run Gantry Crane"};
   el("panelToggle").onclick=()=>{
     const open=el("opsPanel").classList.toggle("open");
+    if(open&&!document.body.classList.contains("hud-collapsed")){
+      document.body.classList.add("hud-collapsed");
+      el("hudToggle").setAttribute("aria-expanded","false");
+      el("hudToggle").textContent="HUD +";
+      el("telemetryPanel").setAttribute("aria-hidden","true");
+      el("atcPanel").setAttribute("aria-hidden","true");
+    }
     el("panelToggle").setAttribute("aria-expanded",String(open));
+    el("panelToggle").setAttribute("aria-label",open?"Close operations controls":"Open operations controls");
+    el("opsPanel").setAttribute("aria-hidden",String(!open));
+    document.body.classList.toggle("panel-open",open||!document.body.classList.contains("hud-collapsed"));
     el("panelToggle").textContent=open?"OPS ‹":"OPS ›";
   };
   el("hudToggle").onclick=()=>{
     const open=document.body.classList.toggle("hud-collapsed")===false;
+    if(open&&el("opsPanel").classList.contains("open")){
+      el("opsPanel").classList.remove("open");
+      el("panelToggle").setAttribute("aria-expanded","false");
+      el("panelToggle").setAttribute("aria-label","Open operations controls");
+      el("panelToggle").textContent="OPS ›";
+      el("opsPanel").setAttribute("aria-hidden","true");
+    }
     el("hudToggle").setAttribute("aria-expanded",String(open));
+    el("telemetryPanel").setAttribute("aria-hidden",String(!open));
+    el("atcPanel").setAttribute("aria-hidden",String(!open));
+    document.body.classList.toggle("panel-open",open||el("opsPanel").classList.contains("open"));
     el("hudToggle").textContent=open?"HUD −":"HUD +";
+  };
+  const fullscreenToggle=el("fullscreenToggle");
+  function updateFullscreenControl(){
+    const active=!!document.fullscreenElement;
+    fullscreenToggle.textContent=active?"EXIT FULL":"FULL";
+    fullscreenToggle.setAttribute("aria-label",active?"Exit fullscreen":"Enter fullscreen");
+    fullscreenToggle.setAttribute("aria-pressed",String(active));
+  }
+  document.addEventListener("fullscreenchange",updateFullscreenControl);
+  fullscreenToggle.onclick=async()=>{
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+      else throw new Error("Fullscreen is not supported by this browser");
+      updateFullscreenControl();
+    }catch(error){
+      notify("Fullscreen unavailable: "+(error instanceof Error?error.message:String(error)));
+    }
   };
   el("send").onclick=requestAuto;el("auto").onclick=requestAuto;
   el("manual").onclick=()=>{
@@ -295,7 +546,8 @@
     el("camera").value="Free";el("power").value="0";
     el("lighting").value="Day";el("gravity").value="9.81";
     crane=true;el("gantry").textContent="Stop Gantry Crane";
-    orbit={theta:.53,phi:1.16,radius:610,target:new THREE.Vector3(-175,0,-40)};
+    orbit=defaultOrbit();cameraMode="CameraReset";selectedAirportLocation="airport-overview";
+    setViewMode("3d");
     ensureModels();updateSelector();refresh();notify("Airfield reset");
   };
   el("export").onclick=()=>{
@@ -321,18 +573,6 @@
       limits:{speed_m_s:350,bank_deg:60,min_altitude_m:-1}};
     download(JSON.stringify(report,null,2),"application/json","flight_test_report_"+stamp+".json");
   };
-  const engineStatus=el("engineStatus"),backend=AeroBackend.createAdapter({onStatus:s=>{
-    engineStatus.textContent=s.connected?"BACKEND: CONNECTED":"ENGINE: LOCAL REAL-TIME";
-    engineStatus.className="pill "+(s.connected?"engine-connected":"engine-local");
-    engineStatus.title=s.message;el("backendDisconnect").disabled=!s.connected;
-  }});
-  el("backendConnect").onclick=async()=>{
-    el("backendConnect").disabled=true;
-    const connected=await backend.connect({kind:el("backendKind").value,url:el("backendUrl").value});
-    el("backendConnect").disabled=false;
-    notify(connected?"Optional backend connected":"Local real-time engine remains active");
-  };
-  el("backendDisconnect").onclick=()=>{backend.disconnect();notify("Local real-time engine active")};
   const flightKeys=new Set(["KeyW","KeyS","KeyA","KeyD","KeyQ","KeyE","Space","ShiftLeft","ShiftRight","KeyB"]);
   window.addEventListener("keydown",e=>{
     if(["INPUT","SELECT","TEXTAREA","SUMMARY"].includes(e.target.tagName))return;
@@ -345,11 +585,14 @@
   });
   window.addEventListener("keyup",e=>keys.delete(e.code));
   window.addEventListener("blur",()=>keys.clear());
-  let dragging=false,panning=false,px=0,py=0;
+  let dragging=false,panning=false,pickOnRelease=false,px=0,py=0,pointerDownX=0,pointerDownY=0;
+  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
   const canvas=renderer.domElement;
   canvas.addEventListener("pointerdown",e=>{
-    if(el("camera").value!=="Free")return;
-    dragging=true;panning=e.button===2||e.shiftKey;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId);
+    if(viewMode==="blueprint"||(el("camera").value!=="Free"&&viewMode!=="overview"))return;
+    pickOnRelease=true;pointerDownX=e.clientX;pointerDownY=e.clientY;
+    dragging=el("camera").value==="Free";panning=dragging&&(e.button===2||e.shiftKey);
+    px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove",e=>{
     if(!dragging)return;
@@ -358,24 +601,46 @@
       const up=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
       const scale=orbit.radius*.0016;
       orbit.target.addScaledVector(right,-(e.clientX-px)*scale).addScaledVector(up,(e.clientY-py)*scale);
+      orbit.target.x=D.clamp(orbit.target.x,-3000,3000);
+      orbit.target.y=D.clamp(orbit.target.y,.6,1600);
+      orbit.target.z=D.clamp(orbit.target.z,-3000,3000);
     }else{
       orbit.theta-=(e.clientX-px)*.006;orbit.phi=D.clamp(orbit.phi+(e.clientY-py)*.006,.12,1.48);
     }
     px=e.clientX;py=e.clientY;
   });
   canvas.addEventListener("contextmenu",e=>e.preventDefault());
-  canvas.addEventListener("pointerup",()=>{dragging=false;panning=false});
-  canvas.addEventListener("pointercancel",()=>{dragging=false;panning=false});
+  canvas.addEventListener("pointerup",e=>{
+    dragging=false;panning=false;
+    if(pickOnRelease&&Math.hypot(e.clientX-pointerDownX,e.clientY-pointerDownY)<6){
+      const rect=canvas.getBoundingClientRect();
+      pointer.set((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1);
+      raycaster.setFromCamera(pointer,camera);
+      const hit=raycaster.intersectObjects(airportMarkers,false)[0];
+      if(hit&&hit.object.userData.airportLocationId)selectAirportLocation(hit.object.userData.airportLocationId);
+    }
+    pickOnRelease=false;
+  });
+  canvas.addEventListener("pointercancel",()=>{dragging=false;panning=false;pickOnRelease=false});
   canvas.addEventListener("wheel",e=>{
     if(el("camera").value!=="Free")return;
     e.preventDefault();orbit.radius=D.clamp(orbit.radius*Math.exp(e.deltaY*.001),25,4000);
   },{passive:false});
+  const viewport=el("viewport");
   function resize(){
-    const w=innerWidth,h=innerHeight;
+    const w=Math.max(1,viewport.clientWidth||innerWidth),h=Math.max(1,viewport.clientHeight||innerHeight);
     renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
+    resizeBlueprint();
   }
+  let resizeObserver=null;
+  if(typeof ResizeObserver!=="undefined"){resizeObserver=new ResizeObserver(resize);resizeObserver.observe(viewport)}
   window.addEventListener("resize",resize);resize();
   ensureModels();updateSelector();refresh();
+  let performanceElapsed=0,performanceFrames=0,lowFpsSamples=0,highFpsSamples=0;
+  let maxPixelRatio=Math.min(devicePixelRatio||1,{low:.8,medium:1,high:1.35}[el("quality").value]);
+  world.setQuality(el("quality").value);
+  const qualitySelect=el("quality");
+  let renderPixelRatio=maxPixelRatio;
   function frame(now){
     const elapsed=last?Math.min((now-last)/1000,.05):0;last=now;
     if(!paused){
@@ -390,10 +655,31 @@
       el("viewport").style.background=lighting==="Night"?"#202a35":
         lighting==="Dusk"?"#a57b5c":"#d9b89c";
     }
-    renderer.render(scene,camera);
+    if(viewMode!=="blueprint"&&!document.hidden&&!contextLost)renderer.render(scene,camera);
+    performanceElapsed+=elapsed;performanceFrames++;
+    if(performanceElapsed>=1){
+      const fps=performanceFrames/performanceElapsed;
+      const info=renderer.info&&renderer.info.render;
+      const triangles=info&&Number.isFinite(info.triangles)?info.triangles:0;
+      el("performance").textContent=Math.round(fps)+" FPS · "+Math.round(triangles/1000)+"K TRI";
+      lowFpsSamples=viewMode!=="blueprint"&&fps<38?lowFpsSamples+1:0;
+      highFpsSamples=viewMode!=="blueprint"&&fps>56?highFpsSamples+1:0;
+      if(lowFpsSamples>=3&&renderPixelRatio>.75){
+        renderPixelRatio=Math.max(qualitySelect.value==="low"?.6:.7,renderPixelRatio-.1);
+        renderer.setPixelRatio(renderPixelRatio);resize();lowFpsSamples=0;highFpsSamples=0;
+      }else if(highFpsSamples>=8&&renderPixelRatio<maxPixelRatio){
+        renderPixelRatio=Math.min(maxPixelRatio,renderPixelRatio+.05);
+        renderer.setPixelRatio(renderPixelRatio);resize();highFpsSamples=0;
+      }
+      performanceElapsed=0;performanceFrames=0;
+    }
     uiTime+=elapsed;if(uiTime>.25){refresh();uiTime=0}
     requestAnimationFrame(frame);
   }
+  window.addEventListener("pagehide",event=>{
+    if(event.persisted)return;
+    if(resizeObserver)resizeObserver.disconnect();
+    world.dispose();renderer.dispose();
+  });
   requestAnimationFrame(frame);
 })();
-
