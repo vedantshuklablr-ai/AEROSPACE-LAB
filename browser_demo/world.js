@@ -149,7 +149,7 @@ function buildAeroWorld(THREE,renderer) {
     for(let j=0;j<12;j++)box(end*880,.018,(j-5.5)*2.45,22,.025,1.3,C.white).castShadow=false;
     for(const x of [720,755,790])for(const z of [-9,9])
       box(end*x,.02,z,8,.025,1.5,C.white).castShadow=false;
-    sign(end<0?"09":"27",end*846,.045,0,14,11,end<0?-Math.PI/2:Math.PI/2,
+    sign(end<0?"09L":"27R",end*846,.045,0,14,11,end<0?-Math.PI/2:Math.PI/2,
          scene,"#303b49","#ffffff",true);
   }
   const skidCanvas=document.createElement("canvas");skidCanvas.width=512;skidCanvas.height=128;
@@ -194,16 +194,16 @@ function buildAeroWorld(THREE,renderer) {
   }
   // Perimeter fence, service road and distant terrain establish scale.
   const fencePosts=new T.InstancedMesh(new T.CylinderGeometry(.07,.09,2.5,5),
-    mat(C.steel),500);let fi=0;
-  for(let x=-1080;x<=1080;x+=12)for(const z of [-330,330]){
+    mat(C.steel),740);let fi=0;
+  for(let x=-1200;x<=1200;x+=12)for(const z of [-960,960]){
     tmp.position.set(x,1.25,z);tmp.rotation.set(0,0,0);tmp.scale.set(1,1,1);tmp.updateMatrix();fencePosts.setMatrixAt(fi++,tmp.matrix);
   }
-  for(let z=-330;z<=330;z+=12)for(const x of [-1080,1080]){
+  for(let z=-960;z<=960;z+=12)for(const x of [-1200,1200]){
     tmp.position.set(x,1.25,z);tmp.updateMatrix();fencePosts.setMatrixAt(fi++,tmp.matrix);
   }
   fencePosts.count=fi;scene.add(fencePosts);
-  for(const z of [-330,330])for(const y of [.5,2.25]){
-    const rail=box(0,y,z,2160,.07,.07,C.steel);rail.castShadow=false;
+  for(const z of [-960,960])for(const y of [.5,2.25]){
+    const rail=box(0,y,z,2400,.07,.07,C.steel);rail.castShadow=false;
   }
   box(0,-.15,-364,2200,.15,13,C.asphalt).castShadow=false;
   box(0,-.045,-355,2180,.035,.22,C.yellow).castShadow=false;
@@ -462,11 +462,178 @@ function buildAeroWorld(THREE,renderer) {
     }
     crew.push({g,arms,legs,index:i});
   }
+  // Schematic BLR-inspired public-airport campus; dimensions and siting are illustrative.
+  const airportLocations=[
+    {id:"airport-overview",label:"Airport Overview",x:0,z:240,radius:2450},
+    {id:"terminal-1",label:"Terminal 1",x:-155,z:235,markerY:15,radius:370},
+    {id:"terminal-2",label:"Terminal 2",x:205,z:334,markerY:15,radius:440},
+    {id:"runway-1",label:"Runway 1 · 09L/27R",x:0,z:0,radius:1050},
+    {id:"runway-2",label:"Runway 2 · 09R/27L",x:0,z:650,radius:1050},
+    {id:"taxiways",label:"Taxiways",x:0,z:435,radius:700},
+    {id:"aircraft-parking",label:"Aircraft Parking",x:-35,z:118,radius:420},
+    {id:"control-tower",label:"Control Tower",x:-190,z:-105,markerY:31,radius:145},
+    {id:"maintenance-hangars",label:"Maintenance Hangars",x:-310,z:-143,markerY:24,radius:190},
+    {id:"cargo-terminal",label:"Cargo Terminal",x:545,z:160,markerY:20,radius:340},
+    {id:"airport-vehicles",label:"Airport Vehicles",x:-10,z:52,radius:360},
+    {id:"environment-settings",label:"Environment Settings",x:0,z:240,radius:700},
+    {id:"camera-settings",label:"Camera Settings",x:0,z:240,radius:520}
+  ];
+  const airportMarkers=[],boardingBridges=[];
+  const asphaltMat=mat(0x30363a,{roughness:.92});
+  const apronMat=surfaceMats.get(C.concrete);
+  const glassMat=mat(0x31535b,{metalness:.32,roughness:.24,transparent:true,opacity:.88});
+  const roofGardenMat=mat(0x526d46,{roughness:.94});
+  const runwayLights=[];
+  const addAirportRunway=(z,label,offset)=>{
+    box(0,-.17,z,1900,.24,42,C.asphalt).castShadow=false;
+    box(0,-.28,z,1940,.06,58,C.concrete).castShadow=false;
+    for(const side of [-1,1])box(0,-.115,z+side*22,1880,.018,.22,C.white).castShadow=false;
+    for(let x=-850;x<=850;x+=44)box(x,-.103,z,21,.018,.65,C.white).castShadow=false;
+    for(const end of [-1,1]){
+      for(let i=0;i<10;i++)box(end*900,-.10,z+(i-4.5)*2.8,20,.02,1.35,C.white).castShadow=false;
+      sign(end<0?label.split("/")[0]:label.split("/")[1],end*870,.02,z,16,9,
+        end<0?-Math.PI/2:Math.PI/2,scene,"#303b49","#ffffff",true);
+    }
+    const edgeLights=new T.InstancedMesh(new T.SphereGeometry(.32,5,4),
+      mat(0xe4f0ff,{emissive:0x9bbdff,emissiveIntensity:1.6}),160);
+    let count=0;
+    for(let x=-900;x<=900;x+=24)for(const side of [-1,1]){
+      tmp.position.set(x,.22,z+side*25);tmp.scale.set(1,1,1);tmp.updateMatrix();
+      edgeLights.setMatrixAt(count++,tmp.matrix);
+    }
+    edgeLights.count=count;scene.add(edgeLights);runwayLights.push(edgeLights);
+    sign("BLR  /  "+label,0,.03,z+34,72,5,0,scene,"#153042","#eff7e7",true);
+  };
+  addAirportRunway(0,"09L/27R",0);
+  addAirportRunway(650,"09R/27L",1);
+  // Parallel taxi spines, connecting links and runway holding markings.
+  for(const z of [78,285,520,572]){
+    box(0,-.19,z,1740,.18,21,C.asphalt).castShadow=false;
+    for(const side of [-1,1])box(0,-.085,z+side*10,1700,.018,.2,C.yellow).castShadow=false;
+    for(let x=-840;x<=840;x+=92)box(x,-.07,z,.55,.018,.55,C.yellow).castShadow=false;
+  }
+  for(const x of [-760,-420,0,420,760]){
+    const z1=x===0?78:78,z2=x===0?572:520;
+    box(x,-.19,(z1+z2)/2,19,.18,z2-z1,C.asphalt).castShadow=false;
+    box(x-9,-.08,(z1+z2)/2,.18,.018,z2-z1,C.yellow).castShadow=false;
+    box(x+9,-.08,(z1+z2)/2,.18,.018,z2-z1,C.yellow).castShadow=false;
+  }
+  // Terminal aprons and access roads.
+  box(0,-.34,183,760,.12,175,C.concrete).castShadow=false;
+  box(0,-.33,335,700,.12,168,C.concrete).castShadow=false;
+  box(0,-.16,-800,2450,.22,26,asphaltMat).castShadow=false;
+  box(0,-.04,-800,2400,.025,.35,C.yellow).castShadow=false;
+  box(0,-.16,900,2450,.22,22,asphaltMat).castShadow=false;
+  box(0,-.04,900,2400,.025,.35,C.yellow).castShadow=false;
+  box(0,-.17,-475,1120,.22,20,asphaltMat).castShadow=false;
+  box(0,-.17,-690,1120,.22,20,asphaltMat).castShadow=false;
+  for(const x of [-520,520]){
+    box(x,-.17,-582,18,.22,230,asphaltMat).castShadow=false;
+    for(const z of [-690,-475])box(x,-.04,z,18,.025,.28,C.yellow).castShadow=false;
+  }
+  // Terminal structures use layered glazed halls and planted roof gardens.
+  function terminal(centerX,centerZ,width,depth,name,accent){
+    box(centerX,-.12,centerZ,width+16,.24,depth+16,C.concrete).castShadow=false;
+    box(centerX,2.4,centerZ,width,4.8,depth,glassMat);
+    box(centerX,5.1,centerZ,width+10,.65,depth+8,accent);
+    box(centerX,7.2,centerZ,width+7,3.8,depth+6,glassMat);
+    box(centerX,9.25,centerZ,width+14,.5,depth+12,0x293d3b);
+    box(centerX,9.55,centerZ,width+11,.12,depth+9,roofGardenMat);
+    for(const x of [-.42,-.22,0,.22,.42]){
+      const xx=centerX+x*width;
+      box(xx,4.5,centerZ,1.6,8.7,depth-8,0x4c7370).castShadow=false;
+      box(xx,10.05,centerZ,Math.max(4,width*.08),.18,depth-14,0x617b50).castShadow=false;
+    }
+    for(let i=0;i<7;i++){
+      const gateX=centerX-width*.39+i*width*.13;
+      const gateZ=centerZ-depth*.5-23;
+      box(gateX,.08,gateZ,28,.12,35,C.concrete).castShadow=false;
+      box(gateX,.025,gateZ-13,.25,.04,24,C.yellow).castShadow=false;
+      box(gateX,.18,gateZ-12,5,.3,7,C.white);
+      box(gateX,.13,gateZ-28,16,.22,2.2,C.steel);
+      box(gateX,.8,gateZ-28,14,1.3,1.8,C.blue);
+      beam([gateX,.2,gateZ-26],[gateX,.65,gateZ-18],.65,C.steel);
+      if(i===2||i===5){
+        const facadeZ=centerZ-depth*.5;
+        const bridge=new T.Group();bridge.position.set(gateX,0,facadeZ-6);scene.add(bridge);
+        box(0,4.7,0,5,3.2,12,C.glass,bridge);
+        const telescoping=new T.Group();telescoping.position.set(0,4.7,-12);bridge.add(telescoping);
+        box(0,0,-6,5,3.2,12,C.glass,telescoping);
+        box(0,-2.4,-7,1.2,.25,1.2,C.steel,telescoping);
+        boardingBridges.push({bridge,telescoping,phase:i+centerX*.01});
+      }
+    }
+    sign(name+"  ·  BLR",centerX,12.5,centerZ+depth*.5+1,Math.min(width*.55,100),6);
+  }
+  terminal(-155,235,250,74,"TERMINAL 1",0x8c7043);
+  terminal(205,334,290,86,"TERMINAL 2",0x829179);
+  // Landscaped roof gardens and campus tree belts are instanced for low draw-call cost.
+  const treeTrunkGeo=new T.CylinderGeometry(.28,.48,5,5);
+  const treeCanopyGeo=new T.SphereGeometry(2.8,7,5);
+  const trunkInstances=new T.InstancedMesh(treeTrunkGeo,mat(0x604733),108);
+  const canopyInstances=new T.InstancedMesh(treeCanopyGeo,mat(0x426b4c,{roughness:.96}),108);
+  let treeCount=0;
+  for(let i=0;i<54;i++){
+    const x=-940+(i*137)%1880,z=i%2?108:432;
+    tmp.position.set(x,2.5,z);tmp.scale.set(1,1,1);tmp.updateMatrix();trunkInstances.setMatrixAt(treeCount,tmp.matrix);
+    tmp.position.set(x,6,z);tmp.scale.set(1,1,1);tmp.updateMatrix();canopyInstances.setMatrixAt(treeCount,tmp.matrix);
+    treeCount++;
+  }
+  for(let i=0;i<54;i++){
+    const terminalInfo=i<27?[-155,235,250,74]:[205,334,290,86];
+    const idx=i%27,x=terminalInfo[0]-terminalInfo[2]*.42+(idx*23%(terminalInfo[2]*.84));
+    const z=terminalInfo[1]-terminalInfo[3]*.35+(idx%5)*terminalInfo[3]*.17;
+    tmp.position.set(x,10.5,z);tmp.scale.set(.4,.4,.4);tmp.updateMatrix();canopyInstances.setMatrixAt(treeCount,tmp.matrix);
+    treeCount++;
+  }
+  trunkInstances.count=54;canopyInstances.count=treeCount;scene.add(trunkInstances,canopyInstances);
+  // Passenger car parks, entry forecourt, service/cargo campus and MRO signage.
+  box(0,-.32,-586,940,.18,250,C.concrete).castShadow=false;
+  for(let row=0;row<8;row++){
+    const z=-485-row*27;
+    box(0,-.19,z,900,.03,1,C.white).castShadow=false;
+    for(let col=0;col<24;col++){
+      const x=-425+col*37;
+      box(x,-.16,z-10,1,.025,15,C.white).castShadow=false;
+    }
+  }
+  box(0,.15,-765,180,.3,30,C.steel);
+  for(const x of [-82,-41,0,41,82])box(x,3.4,-765,2,6,2,C.orange);
+  sign("KEMPEGOWDA INTERNATIONAL AIRPORT",0,6,-782,128,8,Math.PI,scene,"#173249","#f3daaa");
+  box(545,-.12,142,190,.24,115,C.concrete).castShadow=false;
+  box(545,8,160,168,16,80,C.steel);
+  box(545,16.3,160,176,.65,88,C.roof);
+  box(545,5,118,170,7,1.2,glassMat);
+  for(let x=470;x<=620;x+=25)box(x,10,160,.8,15,82,C.white);
+  sign("BLR  /  CARGO",545,17,205,80,5);
+  box(-365,-.12,-135,138,.24,82,C.concrete).castShadow=false;
+  sign("CIVIL MRO  /  HANGARS",fx,22,fz+37,76,4);
+  // Low-profile apron lighting; only the existing runway/beacon lights animate at night.
+  const terminalLights=[];
+  for(const x of [-310,-120,70,260,450]){
+    const mast=box(x,9,65,.65,18,.65,C.steel);mast.castShadow=false;
+    const head=box(x,18.3,65,4,.65,1.3,C.white,scene,
+      {emissive:0xffe7b0,emissiveIntensity:.3});
+    head.castShadow=false;terminalLights.push(head);
+  }
+  // Location marker meshes remain individually raycastable (not merged into static batches).
+  for(const location of airportLocations){
+    if(location.id.endsWith("settings"))continue;
+    const marker=new T.Mesh(new T.SphereGeometry(1.8,8,6),
+      new T.MeshStandardMaterial({color:0xe5a00d,emissive:0x8c5300,emissiveIntensity:.8,
+        roughness:.34,metalness:.18}));
+    marker.position.set(location.x,location.markerY||2.8,location.z);marker.userData.airportLocationId=location.id;
+    marker.castShadow=false;marker.receiveShadow=false;scene.add(marker);airportMarkers.push(marker);
+    const ring=new T.Mesh(new T.TorusGeometry(4.2,.22,5,16),
+      new T.MeshBasicMaterial({color:0xf5bd4b,transparent:true,opacity:.72}));
+    ring.rotation.x=Math.PI/2;ring.position.set(location.x,.2,location.z);ring.userData.airportLocationId=location.id;
+    scene.add(ring);airportMarkers.push(ring);
+  }
   // Batch stationary meshes by material and shadow flags to reduce draw calls.
   function batchStatic(parent=scene){
     const groups=new Map();
     for(const obj of [...parent.children]){
-      if(!obj.isMesh||obj.isInstancedMesh||obj===beacon)continue;
+      if(!obj.isMesh||obj.isInstancedMesh||obj===beacon||obj.userData.airportLocationId)continue;
       const key=obj.material.uuid+":"+obj.castShadow+":"+obj.receiveShadow;
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(obj);
@@ -656,6 +823,20 @@ function buildAeroWorld(THREE,renderer) {
     g.userData.flaps=flaps;g.userData.nav=nav;g.userData.glows=glows;
     g.userData.ownedMaterials=ownedMaterials;g.userData.ownedTextures=ownedTextures;return g;
   }
+  const demoAircraft=[
+    {group:createAircraft("Airliner"),phase:0},
+    {group:createAircraft("Airliner"),phase:Math.PI}
+  ];
+  demoAircraft.forEach(({group})=>{group.userData.airportDemonstration=true;group.position.y=1.55});
+  const defaultQuality={low:{ratio:.8,shadows:false},medium:{ratio:1,shadows:true},high:{ratio:1.35,shadows:true}};
+  function setQuality(level){
+    const setting=defaultQuality[level]||defaultQuality.medium;
+    renderer.shadowMap.enabled=setting.shadows;
+    sun.shadow.mapSize.set(level==="high"?1536:1024,level==="high"?1536:1024);
+    sun.shadow.needsUpdate=true;
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,setting.ratio));
+    return level in defaultQuality?level:"medium";
+  }
   let craneX=fx,dayLevel=1,duskLevel=0,nightLevel=0;
   const fogDay=new T.Color(0xd2b9a0),fogDusk=new T.Color(0xc5a080),fogNight=new T.Color(0x17212b);
   function update(t,lighting,aircraft,craneRunning=true,dt=1/60){
@@ -674,6 +855,8 @@ function buildAeroWorld(THREE,renderer) {
     sky.material.uniforms.uSun.value.copy(sun.position).normalize();
     sky.material.uniforms.uDusk.value=duskLevel;sky.material.uniforms.uNight.value=nightLevel;
     for(const light of floodlights)light.intensity=60+dayLevel*25+duskLevel*210+nightLevel*430;
+    for(const light of terminalLights)light.material.emissiveIntensity=.08+nightLevel*1.8+duskLevel*.65;
+    for(const lights of runwayLights)lights.material.emissiveIntensity=.45+nightLevel*2.2+duskLevel*1.1;
     for(const [name,obj] of Object.entries(glowGroups))
       obj.material.opacity=nightLevel*.8+duskLevel*.48+dayLevel*.18;
     if(craneRunning)craneX=fx+52*Math.sin(t*.22);
@@ -685,6 +868,16 @@ function buildAeroWorld(THREE,renderer) {
     beacon.visible=Math.sin(t*4)>0;
     beacon.material.emissiveIntensity=nightLevel*3+duskLevel*1.8+.7;
     for(const v of vehicles)v.userData.beacon.visible=Math.sin(t*6+(v.userData.vehicleType==="follow"?Math.PI:0))>-.15;
+    vehicles.forEach((v,i)=>{
+      const phase=t*.018+i*Math.PI/2;
+      v.position.set(-15+Math.cos(phase)*248,0,118+Math.sin(phase)*20);
+      v.rotation.y=-Math.atan2(Math.cos(phase)*20,-Math.sin(phase)*248);
+    });
+    boardingBridges.forEach(({bridge,telescoping,phase})=>{
+      telescoping.position.z=-12+Math.sin(t*.34+phase)*1.25;
+      telescoping.rotation.y=Math.sin(t*.34+phase)*.045;
+      bridge.visible=true;
+    });
     tug.userData.beacon.visible=tug.visible&&Math.sin(t*7)>-.1;
     crew.forEach(({g,legs,arms,index})=>{
       const bay=index%3,step=t*.9+index*1.8;
@@ -699,7 +892,27 @@ function buildAeroWorld(THREE,renderer) {
       const engineOn=!!obj.userData.engineOn;
       for(const glow of obj.userData.glows)glow.visible=engineOn;
     }
+    demoAircraft.forEach(({group,phase})=>{
+      const p=t*.009+phase;
+      group.position.set(Math.sin(p)*620,1.55,430+Math.cos(p)*88);
+      group.rotation.y=-Math.atan2(-Math.sin(p)*88,Math.cos(p)*620);
+      for(const rotor of group.userData.rotors)rotor.rotation[rotor.userData.axis||"x"]=t*38;
+      for(const light of group.userData.nav)if(light.userData.strobe)light.visible=Math.sin(t*10)>-.35;
+    });
   }
-  return {scene,camera,createAircraft,update,tug,bayX};
+  function dispose(){
+    const geometries=new Set(),materials=new Set(),textures=new Set();
+    scene.traverse(obj=>{
+      if(obj.geometry)geometries.add(obj.geometry);
+      if(obj.material)(Array.isArray(obj.material)?obj.material:[obj.material]).forEach(material=>{
+        materials.add(material);
+        for(const value of Object.values(material))if(value&&value.isTexture)textures.add(value);
+      });
+    });
+    geometries.forEach(geometry=>geometry.dispose());
+    materials.forEach(material=>material.dispose());
+    textures.forEach(texture=>texture.dispose());
+    if(scene.environment)scene.environment.dispose();
+  }
+  return {scene,camera,createAircraft,update,tug,bayX,airportLocations,airportMarkers,setQuality,dispose};
 }
-

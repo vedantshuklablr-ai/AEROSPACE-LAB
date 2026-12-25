@@ -11,31 +11,40 @@ for(const match of html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g))
   assert.ok(fs.existsSync(path.join(__dirname,match[1])),"browser asset is present: "+match[1]);
 const gradient={addColorStop(){}};
 const ctx2d={fillRect(){},fillText(){},beginPath(){},arc(){},fill(){},moveTo(){},lineTo(){},
+  clearRect(){},strokeRect(){},setTransform(){},setLineDash(){},save(){},restore(){},translate(){},scale(){},
   bezierCurveTo(){},stroke(){},createLinearGradient(){return gradient},createRadialGradient(){return gradient},
   createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}},putImageData(){}};
 class Element{
   constructor(id=""){this.id=id;this.value="";this.style={};this.listeners={};this.dataset={};
     const classes=new Set();this.classList={add:n=>classes.add(n),remove:n=>classes.delete(n),
-      toggle:n=>{if(classes.has(n)){classes.delete(n);return false}classes.add(n);return true},contains:n=>classes.has(n)};
+      toggle:(n,force)=>{if(force!==undefined){if(force)classes.add(n);else classes.delete(n);return !!force}
+        if(classes.has(n)){classes.delete(n);return false}classes.add(n);return true},contains:n=>classes.has(n)};
     this.tagName="DIV";this.width=360;this.height=200;this.attributes={};
     this.children=[];this.hidden=true;this.disabled=false;this.textContent=""}
   getContext(){return ctx2d} addEventListener(name,fn){this.listeners[name]=fn}
   appendChild(child){this.children.push(child)} setAttribute(name,value){this.attributes[name]=String(value)}
   getAttribute(name){return this.attributes[name]} blur(){}
   replaceChildren(...children){this.children=children} setPointerCapture(){}
+  getBoundingClientRect(){return {left:0,top:0,width:1440,height:900}}
   click(){if(this.onclick)this.onclick()}
 }
 const elements=new Map(),downloads=[],urls=new Map(),windowListeners={},requests=[];
+let rendererRef;
+const modeButtons=["3d","blueprint","overview","3d","blueprint","overview"].map(view=>{
+  const button=new Element("view-mode");button.dataset.view=view;return button;
+});
 function element(id){if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)}
-for(const [id,value] of Object.entries({gravity:"9.81",lighting:"Day",camera:"Free",kind:"Airliner",power:"0",
+for(const [id,value] of Object.entries({gravity:"9.81",lighting:"Day",camera:"Free",quality:"medium",kind:"Airliner",power:"0",
   backendKind:"cpp",backendUrl:"http://127.0.0.1:8765"}))element(id).value=value;
 let nextFrame,fetchCount=0;
 class TestURL extends URL{}
 TestURL.createObjectURL=blob=>{const id="blob:"+urls.size;urls.set(id,blob);return id};
 TestURL.revokeObjectURL=()=>{};
-class Renderer{constructor(){this.domElement=new Element("canvas");this.shadowMap={}}
-  setPixelRatio(){}setSize(){}render(){}}
+class Renderer{constructor(){this.domElement=new Element("canvas");this.shadowMap={};rendererRef=this}
+  setPixelRatio(value){this.pixelRatio=value}setSize(width,height){this.size=[width,height]}render(){}}
 const sandbox={THREE:{...three,WebGLRenderer:Renderer},document:{getElementById:element,
+  querySelectorAll:selector=>selector===".view-mode"?modeButtons:
+    selector==="#airportNav [data-location]"?element("airportNav").children:[],
   createElement:tag=>{const e=new Element(tag);e.tagName=String(tag).toUpperCase();
     if(e.tagName==="A")e.click=()=>downloads.push({name:e.download,blob:urls.get(e.href)});return e},
   body:{classList:(()=>{const s=new Set(["hud-collapsed"]);return {toggle:n=>{if(s.has(n)){s.delete(n);return false}s.add(n);return true},contains:n=>s.has(n)}})()}},
@@ -51,11 +60,56 @@ async function main(){
 assert.equal(typeof nextFrame,"function");
 assert.equal(fetchCount,0,"page startup must not contact an optional backend");
 assert.equal(element("engineStatus").textContent,"ENGINE: LOCAL REAL-TIME");
-element("panelToggle").click();assert.equal(element("panelToggle").getAttribute?.("aria-expanded"),"true");
+assert.equal(element("airportNav").children.length,13,"all airport navigation sections are available");
+element("panelToggle").click();
+assert.equal(element("panelToggle").getAttribute("aria-expanded"),"true");
+assert.equal(element("opsPanel").getAttribute("aria-hidden"),"false");
+element("panelToggle").click();
+assert.equal(element("opsPanel").getAttribute("aria-hidden"),"true");
 element("hudToggle").click();assert.equal(element("hudToggle").textContent,"HUD −");element("hudToggle").click();
+assert.equal(element("telemetryPanel").getAttribute("aria-hidden"),"true");
+element("panelToggle").click();element("hudToggle").click();
+assert.equal(element("opsPanel").getAttribute("aria-hidden"),"true","opening HUD closes the drawer");
+assert.equal(element("hudToggle").getAttribute("aria-expanded"),"true");
+element("hudToggle").click();
+assert.deepEqual(rendererRef.size,[1440,900],"renderer matches the viewport dimensions");
+modeButtons.find(button=>button.dataset.view==="blueprint").click();
+assert.equal(element("viewStatus").textContent,"BLUEPRINT","blueprint mode activates");
+const blueprint=element("blueprint");
+blueprint.listeners.pointerdown({clientX:658,clientY:372,pointerId:1});
+blueprint.listeners.pointerup({clientX:658,clientY:372});
+assert.equal(element("viewStatus").textContent,"3D AIRPORT","blueprint location marker returns to 3D");
+assert.match(element("notice").textContent,/Camera focus · Terminal 1/,"blueprint marker focuses its location");
+modeButtons.find(button=>button.dataset.view==="blueprint").click();
+blueprint.listeners.pointerdown({clientX:100,clientY:200,pointerId:1});
+blueprint.listeners.pointermove({clientX:130,clientY:230});
+blueprint.listeners.pointerup({clientX:130,clientY:230});
+let prevented=false;
+blueprint.listeners.wheel({deltaY:-120,preventDefault(){prevented=true}});
+assert.equal(prevented,true,"blueprint wheel zoom prevents page scrolling");
+assert.equal(element("viewStatus").textContent,"BLUEPRINT","blueprint remains active while panning and zooming");
+modeButtons.find(button=>button.dataset.view==="overview").click();
+assert.equal(element("viewStatus").textContent,"AERIAL OVERVIEW","aerial overview mode activates");
+modeButtons.find(button=>button.dataset.view==="3d").click();
+assert.equal(element("viewStatus").textContent,"3D AIRPORT","3D mode returns");
+for(const location of element("airportNav").children){
+  location.click();
+  assert.ok(["3D AIRPORT","AERIAL OVERVIEW"].includes(element("viewStatus").textContent),
+    "airport navigation selects a working camera view: "+location.textContent);
+}
+element("camera").value="ATC";element("cameraReset").click();
+assert.equal(element("camera").value,"Free","camera reset returns to free orbit");
+element("quality").value="low";element("quality").onchange();
+assert.equal(rendererRef.shadowMap.enabled,false,"low graphics disables shadow maps");
+element("quality").value="high";element("quality").onchange();
+assert.equal(rendererRef.shadowMap.enabled,true,"high graphics enables shadow maps");
+element("quality").value="medium";element("quality").onchange();
 let time=1;
 function frames(n){for(let i=0;i<n;i++){const frame=nextFrame;frame(time);time+=50}}
 frames(12);
+ sandbox.innerWidth=1024;sandbox.innerHeight=768;windowListeners.resize();
+assert.deepEqual(rendererRef.size,[1024,768],"resize updates the renderer dimensions");
+sandbox.innerWidth=1440;sandbox.innerHeight=900;windowListeners.resize();
 for(const [mode] of [["Free"],["Warehouse"],["ATC"],["Chase"],["Cockpit"],["Wingtip"],["Spotter"]]){
   const button=element("cameraButtons").children.find(v=>v.dataset.camera===mode);
   assert.ok(button,"camera button exists: "+mode);button.click();assert.equal(element("camera").value,mode);
@@ -79,6 +133,7 @@ for(const code of ["KeyW","KeyS","KeyA","KeyD","KeyQ","KeyE","Space","ShiftLeft"
 element("reset").click();
 for(const kind of ["Trainer","Cargo"]){element("kind").value=kind;element("spawn").click()}
 assert.equal(element("fleet").children.length,5);
+assert.ok(rendererRef.pixelRatio<1,"sustained low frame rate lowers render resolution");
 const standTest=new sandbox.AeroOps.Operations();standTest.spawn("Trainer");standTest.spawn("Cargo");
 for(let i=0;i<standTest.aircraft.length;i++)for(let j=i+1;j<standTest.aircraft.length;j++){
   const a=standTest.aircraft[i].state,b=standTest.aircraft[j].state;
@@ -110,4 +165,3 @@ assert.equal(fetchCount,3,"backend is contacted only after explicit connect");
 console.log("Browser UI smoke test passed: fleet, controls, cameras, exports, local backend fallback.");
 }
 main().catch(error=>{console.error(error);process.exitCode=1});
-
