@@ -91,18 +91,6 @@
         <p id="wind" class="hint">Wind 270° / 8 kt</p>
       </div>
     </details>
-    <details>
-      <summary>Optional local backend</summary>
-      <div class="section">
-        <label for="backendKind">Backend adapter</label>
-        <select id="backendKind"><option value="cpp">C++ physics bridge</option>
-          <option value="java">Java ATC bridge</option><option value="python">Python analytics bridge</option></select>
-        <label for="backendUrl">Local bridge URL</label>
-        <input id="backendUrl" type="url" value="http://127.0.0.1:8765" autocomplete="url">
-        <div class="row"><button id="backendConnect">Connect</button><button id="backendDisconnect" disabled>Disconnect</button></div>
-        <p class="hint">The browser simulation stays local. Connect checks an explicitly started HTTP bridge at /health.</p>
-      </div>
-    </details>
     <div class="section footer">
       <div class="row"><button id="pause">Pause</button><button id="reset">Reset all</button></div>
       <button id="export">Export CSV + safety report</button>
@@ -133,7 +121,10 @@
     <div class="cockpit-horizon"><i></i><span>— 0° —</span><i></i></div>
     <div class="cockpit-rail"></div>
   </div>
-  <div id="error" hidden>WebGL could not start. Enable hardware acceleration in Chrome and reload.</div>
+  <div id="error" role="alert" aria-live="assertive" hidden>
+    <p id="errorMessage">3D graphics could not initialize.</p>
+    <button id="retryGraphics" type="button">Retry graphics</button>
+  </div>
   <script>
     (()=>{const warn=console.warn.bind(console);console.warn=(...args)=>{
       if(typeof args[0]==="string"&&args[0].startsWith('Scripts "build/three.js" and "build/three.min.js" are deprecated'))return;
@@ -145,7 +136,6 @@
   <script src="operations.js"></script>
   <script src="mission.js"></script>
   <script src="world.js"></script>
-  <script src="backend_adapter.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

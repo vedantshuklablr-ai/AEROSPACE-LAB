@@ -1,4 +1,4 @@
-// Node smoke test for scene/UI wiring and user-initiated optional backends.
+// Node smoke test for scene/UI wiring and WebGL recovery.
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
@@ -7,6 +7,9 @@ const savedWarn=console.warn;console.warn=()=>{};
 const three=require("./vendor/three.min.js");
 console.warn=savedWarn;
 const html=fs.readFileSync(path.join(__dirname,"index.html"),"utf8");
+assert.doesNotMatch(html,/Optional local backend|backendConnect|backend_adapter\.js/i,
+  "the optional backend connection UI is not exposed in the browser app");
+assert.match(html,/ENGINE: LOCAL REAL-TIME/,"the local simulation remains the active engine");
 for(const match of html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g))
   assert.ok(fs.existsSync(path.join(__dirname,match[1])),"browser asset is present: "+match[1]);
 const gradient={addColorStop(){}};
@@ -22,26 +25,27 @@ class Element{
     this.tagName="DIV";this.width=360;this.height=200;this.attributes={};
     this.children=[];this.hidden=true;this.disabled=false;this.textContent=""}
   getContext(){return ctx2d} addEventListener(name,fn){this.listeners[name]=fn}
-  appendChild(child){this.children.push(child)} setAttribute(name,value){this.attributes[name]=String(value)}
+  appendChild(child){this.children.push(child);child.parentNode=this} setAttribute(name,value){this.attributes[name]=String(value)}
   getAttribute(name){return this.attributes[name]} blur(){}
   replaceChildren(...children){this.children=children} setPointerCapture(){}
   getBoundingClientRect(){return {left:0,top:0,width:1440,height:900}}
   click(){if(this.onclick)this.onclick()}
 }
-const elements=new Map(),downloads=[],urls=new Map(),windowListeners={},requests=[];
+const elements=new Map(),downloads=[],urls=new Map(),windowListeners={};
 let rendererRef;
 const modeButtons=["3d","blueprint","overview","3d","blueprint","overview"].map(view=>{
   const button=new Element("view-mode");button.dataset.view=view;return button;
 });
 function element(id){if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)}
-for(const [id,value] of Object.entries({gravity:"9.81",lighting:"Day",camera:"Free",quality:"medium",kind:"Airliner",power:"0",
-  backendKind:"cpp",backendUrl:"http://127.0.0.1:8765"}))element(id).value=value;
-let nextFrame,fetchCount=0;
+for(const [id,value] of Object.entries({gravity:"9.81",lighting:"Day",camera:"Free",quality:"medium",kind:"Airliner",power:"0"}))
+  element(id).value=value;
+let nextFrame;
 class TestURL extends URL{}
 TestURL.createObjectURL=blob=>{const id="blob:"+urls.size;urls.set(id,blob);return id};
 TestURL.revokeObjectURL=()=>{};
-class Renderer{constructor(){this.domElement=new Element("canvas");this.shadowMap={};rendererRef=this}
-  setPixelRatio(value){this.pixelRatio=value}setSize(width,height){this.size=[width,height]}render(){}}
+class Renderer{constructor(){this.domElement=new Element("canvas");this.shadowMap={};rendererRef=this;this.renderCount=0}
+  setPixelRatio(value){this.pixelRatio=value}setSize(width,height){this.size=[width,height]}
+  render(){this.renderCount++}resetState(){}dispose(){}}
 const sandbox={THREE:{...three,WebGLRenderer:Renderer},document:{getElementById:element,
   querySelectorAll:selector=>selector===".view-mode"?modeButtons:
     selector==="#airportNav [data-location]"?element("airportNav").children:[],
@@ -51,15 +55,13 @@ const sandbox={THREE:{...three,WebGLRenderer:Renderer},document:{getElementById:
   window:{addEventListener:(name,fn)=>{windowListeners[name]=fn}},
   innerWidth:1440,innerHeight:900,devicePixelRatio:1,
   requestAnimationFrame:fn=>{nextFrame=fn},setTimeout:()=>0,clearTimeout(){},
-  Blob,AbortController,URL:TestURL,fetch:async(url,options)=>{fetchCount++;requests.push({url,options});
-    return {ok:true,json:async()=>({ok:true})}},console};
+  Blob,URL:TestURL,console};
 vm.createContext(sandbox);
-for(const file of ["dynamics.js","operations.js","mission.js","world.js","backend_adapter.js","app.js"])
+for(const file of ["dynamics.js","operations.js","mission.js","world.js","app.js"])
   vm.runInContext(fs.readFileSync(path.join(__dirname,file),"utf8"),sandbox,{filename:file});
 async function main(){
 assert.equal(typeof nextFrame,"function");
-assert.equal(fetchCount,0,"page startup must not contact an optional backend");
-assert.equal(element("engineStatus").textContent,"ENGINE: LOCAL REAL-TIME");
+assert.equal(sandbox.AeroBackend,undefined,"the browser app does not load the optional backend adapter");
 assert.equal(element("airportNav").children.length,13,"all airport navigation sections are available");
 element("panelToggle").click();
 assert.equal(element("panelToggle").getAttribute("aria-expanded"),"true");
@@ -107,6 +109,15 @@ element("quality").value="medium";element("quality").onchange();
 let time=1;
 function frames(n){for(let i=0;i<n;i++){const frame=nextFrame;frame(time);time+=50}}
 frames(12);
+let contextLossPrevented=false;
+rendererRef.domElement.listeners.webglcontextlost({preventDefault(){contextLossPrevented=true}});
+assert.equal(contextLossPrevented,true,"WebGL context loss is prevented so the browser can restore it");
+assert.equal(element("error").hidden,false,"context loss displays an accessible recovery message");
+const renderCountBeforeLoss=rendererRef.renderCount;frames(1);
+assert.equal(rendererRef.renderCount,renderCountBeforeLoss,"rendering pauses while WebGL is unavailable");
+rendererRef.domElement.listeners.webglcontextrestored();
+assert.equal(element("error").hidden,true,"context restoration dismisses the recovery message");
+frames(1);assert.ok(rendererRef.renderCount>renderCountBeforeLoss,"rendering resumes after context restoration");
  sandbox.innerWidth=1024;sandbox.innerHeight=768;windowListeners.resize();
 assert.deepEqual(rendererRef.size,[1024,768],"resize updates the renderer dimensions");
 sandbox.innerWidth=1440;sandbox.innerHeight=900;windowListeners.resize();
@@ -147,21 +158,19 @@ assert.equal(downloads.length,2,"CSV and JSON report both download");
 assert.ok(urls.size>=2,"CSV and flight-test report blobs created; notice="+element("notice").textContent);
 assert.match(downloads[0].name,/\.csv$/);assert.match(downloads[1].name,/flight_test_report_.*\.json$/);
 assert.equal(JSON.parse(await downloads[1].blob.text()).result,"PASS");
-const failed=sandbox.AeroBackend.createAdapter({fetchImpl:async()=>{throw new Error("offline")}});
-assert.equal(await failed.connect({kind:"cpp",url:"http://127.0.0.1:8765"}),false);
-assert.equal(failed.status().connected,false,"offline bridge falls back cleanly");
-const beforeRemote=fetchCount;
-assert.equal(await failed.connect({kind:"cpp",url:"https://example.com"}),false,"remote backend URLs are rejected");
-assert.equal(fetchCount,beforeRemote,"rejected remote URL is never requested");
-const adapter=sandbox.AeroBackend.createAdapter({fetchImpl:sandbox.fetch});
-assert.equal(await adapter.connect({kind:"java",url:"http://127.0.0.1:8765"}),true);
-assert.equal((await adapter.request({})).ok,true);
-assert.equal(requests[1].url,"http://127.0.0.1:8765/api/atc/state");
-adapter.disconnect();assert.equal(adapter.status().connected,false);
-await element("backendConnect").onclick();
-assert.equal(element("engineStatus").textContent,"BACKEND: CONNECTED");
-element("backendDisconnect").click();assert.equal(element("engineStatus").textContent,"ENGINE: LOCAL REAL-TIME");
-assert.equal(fetchCount,3,"backend is contacted only after explicit connect");
-console.log("Browser UI smoke test passed: fleet, controls, cameras, exports, local backend fallback.");
+const failureElements=new Map();
+const failureElement=id=>{if(!failureElements.has(id))failureElements.set(id,{hidden:true,textContent:"",onclick:null});
+  return failureElements.get(id)};
+let retryCount=0;
+const failedBoot={THREE:{WebGLRenderer:class{constructor(){throw new Error("WebGL context creation failed")}}},
+  document:{getElementById:failureElement},window:{location:{reload(){retryCount++}}},console:{error(){}}};
+vm.createContext(failedBoot);
+for(const file of ["dynamics.js","operations.js","mission.js","world.js","app.js"])
+  vm.runInContext(fs.readFileSync(path.join(__dirname,file),"utf8"),failedBoot,{filename:file});
+assert.equal(failureElement("error").hidden,false,"startup failures show an accessible fallback");
+assert.match(failureElement("errorMessage").textContent,/WebGL context creation failed/);
+failureElement("retryGraphics").onclick();
+assert.equal(retryCount,1,"retry refreshes the app to reinitialize graphics");
+console.log("Browser UI smoke test passed: fleet, controls, cameras, exports, and WebGL recovery.");
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

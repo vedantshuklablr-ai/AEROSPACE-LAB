@@ -29,13 +29,9 @@ gravity and crosswind controls are in Airfield & weather. Gantry Crane toggles
 the animated overhead crane.
 
 The local simulator has no backend dependency and makes no network requests
-on startup. `ENGINE: LOCAL REAL-TIME` stays active by default. The optional
-backend section only checks `/health` after you select a backend and press
-`Connect`. It expects an HTTP bridge at the URL you enter; the included C++
-library, Java scheduler and Python analyzer are command-line tools, not HTTP
-servers. A failed connection is caught and the browser simulation continues
-locally. Bridge routes are `/api/physics/step`, `/api/atc/state`, and
-`/api/analytics/report` according to the selected backend.
+on startup. `ENGINE: LOCAL REAL-TIME` stays active. The browser UI does not
+expose external backend connections; the included C++ library, Java scheduler,
+and Python analyzer are standalone companion tools.
 
 Click `Export CSV + safety report` after telemetry has started. It downloads
 the browser CSV and a `flight_test_report_*.json` containing finite-value,

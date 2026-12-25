@@ -3,7 +3,7 @@
   "use strict";
   const el=id=>document.getElementById(id);
   const D=AeroDynamics, M=AeroMission, ops=new AeroOps.Operations();
-  let renderer,world;
+  let renderer,world,contextLost=false;
   try {
     renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:"high-performance"});
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));
@@ -15,10 +15,30 @@
     el("viewport").appendChild(renderer.domElement);
     world=buildAeroWorld(THREE,renderer);
   } catch(error) {
+    const detail=error instanceof Error?error.message:String(error);
+    const webglFailure=/webgl|context|graphics/i.test(detail);
+    el("errorMessage").textContent=webglFailure?
+      "3D graphics could not start. Check that WebGL is enabled and your browser and graphics drivers are up to date. "+detail:
+      "The 3D scene could not initialize. Refresh to try again. "+detail;
+    el("retryGraphics").onclick=()=>window.location.reload();
     el("error").hidden=false;
+    if(renderer){
+      renderer.dispose();
+      if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);
+    }
     console.error(error);
     return;
   }
+  const rendererCanvas=renderer.domElement;
+  rendererCanvas.addEventListener("webglcontextlost",event=>{
+    event.preventDefault();contextLost=true;
+    el("errorMessage").textContent="3D graphics were interrupted. Waiting for the browser to restore WebGL.";
+    el("retryGraphics").hidden=true;el("error").hidden=false;
+  });
+  rendererCanvas.addEventListener("webglcontextrestored",()=>{
+    renderer.resetState();contextLost=false;
+    el("error").hidden=true;el("retryGraphics").hidden=false;
+  });
   const {scene,camera,airportLocations,airportMarkers}=world, models=new Map(), keys=new Set();
   const step=1/120, rad=180/Math.PI;
   const defaultOrbit=()=>({theta:.53,phi:1.20,radius:1450,target:new THREE.Vector3(0,0,260)});
@@ -535,18 +555,6 @@
       limits:{speed_m_s:350,bank_deg:60,min_altitude_m:-1}};
     download(JSON.stringify(report,null,2),"application/json","flight_test_report_"+stamp+".json");
   };
-  const engineStatus=el("engineStatus"),backend=AeroBackend.createAdapter({onStatus:s=>{
-    engineStatus.textContent=s.connected?"BACKEND: CONNECTED":"ENGINE: LOCAL REAL-TIME";
-    engineStatus.className="pill "+(s.connected?"engine-connected":"engine-local");
-    engineStatus.title=s.message;el("backendDisconnect").disabled=!s.connected;
-  }});
-  el("backendConnect").onclick=async()=>{
-    el("backendConnect").disabled=true;
-    const connected=await backend.connect({kind:el("backendKind").value,url:el("backendUrl").value});
-    el("backendConnect").disabled=false;
-    notify(connected?"Optional backend connected":"Local real-time engine remains active");
-  };
-  el("backendDisconnect").onclick=()=>{backend.disconnect();notify("Local real-time engine active")};
   const flightKeys=new Set(["KeyW","KeyS","KeyA","KeyD","KeyQ","KeyE","Space","ShiftLeft","ShiftRight","KeyB"]);
   window.addEventListener("keydown",e=>{
     if(["INPUT","SELECT","TEXTAREA","SUMMARY"].includes(e.target.tagName))return;
@@ -629,7 +637,7 @@
       el("viewport").style.background=lighting==="Night"?"#202a35":
         lighting==="Dusk"?"#a57b5c":"#d9b89c";
     }
-    if(viewMode!=="blueprint"&&!document.hidden)renderer.render(scene,camera);
+    if(viewMode!=="blueprint"&&!document.hidden&&!contextLost)renderer.render(scene,camera);
     performanceElapsed+=elapsed;performanceFrames++;
     if(performanceElapsed>=1){
       const fps=performanceFrames/performanceElapsed;
