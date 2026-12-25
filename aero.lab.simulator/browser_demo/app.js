@@ -41,7 +41,7 @@
   });
   const {scene,camera,airportLocations,airportMarkers}=world, models=new Map(), keys=new Set();
   const step=1/120, rad=180/Math.PI;
-  const defaultOrbit=()=>({theta:.53,phi:1.20,radius:1450,target:new THREE.Vector3(0,0,260)});
+  const defaultOrbit=()=>({theta:2.80,phi:1.35,radius:520,target:new THREE.Vector3(205,12,320)});
   let selected=ops.aircraft[0].id,paused=false,crane=true,gust=0,simTime=0,
       accumulator=0,last=0,uiTime=0,sampleTime=0,rows=[],noticeTimer=0,lastBackdrop="";
   let orbit=defaultOrbit(),cameraMode="",viewMode="3d",selectedAirportLocation="airport-overview";
@@ -505,6 +505,24 @@
     el("atcPanel").setAttribute("aria-hidden",String(!open));
     document.body.classList.toggle("panel-open",open||el("opsPanel").classList.contains("open"));
     el("hudToggle").textContent=open?"HUD −":"HUD +";
+  };
+  const fullscreenToggle=el("fullscreenToggle");
+  function updateFullscreenControl(){
+    const active=!!document.fullscreenElement;
+    fullscreenToggle.textContent=active?"EXIT FULL":"FULL";
+    fullscreenToggle.setAttribute("aria-label",active?"Exit fullscreen":"Enter fullscreen");
+    fullscreenToggle.setAttribute("aria-pressed",String(active));
+  }
+  document.addEventListener("fullscreenchange",updateFullscreenControl);
+  fullscreenToggle.onclick=async()=>{
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+      else throw new Error("Fullscreen is not supported by this browser");
+      updateFullscreenControl();
+    }catch(error){
+      notify("Fullscreen unavailable: "+(error instanceof Error?error.message:String(error)));
+    }
   };
   el("send").onclick=requestAuto;el("auto").onclick=requestAuto;
   el("manual").onclick=()=>{

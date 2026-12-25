@@ -122,7 +122,7 @@ h2 { font-size: 14px; font-weight: 650; letter-spacing: .02em; }
 *::-webkit-scrollbar { width: 6px; height: 6px; }
 *::-webkit-scrollbar-track { background: #11151a; }
 *::-webkit-scrollbar-thumb { border-radius: 3px; background: #38414a; }
-.drawer-tab, .hud-toggle {
+.drawer-tab, .hud-toggle, .fullscreen-toggle {
   position: fixed;
   z-index: 11;
   height: 36px;
@@ -135,7 +135,8 @@ h2 { font-size: 14px; font-weight: 650; letter-spacing: .02em; }
 }
 .drawer-tab { top: 84px; left: 0; width: 42px; border-left: 0; border-radius: 0 4px 4px 0; padding: 0; }
 .hud-toggle { top: 12px; right: 12px; height: 32px; padding: 0 10px; }
-.drawer-tab:hover, .hud-toggle:hover { background: #252b31; border-color: var(--amber); }
+.fullscreen-toggle { top: 12px; right: 72px; height: 32px; padding: 0 9px; }
+.drawer-tab:hover, .hud-toggle:hover, .fullscreen-toggle:hover { background: #252b31; border-color: var(--amber); }
 .view-switcher {
   position: fixed;
   z-index: 8;
@@ -288,6 +289,7 @@ body:not(.hud-collapsed) .telemetry, body:not(.hud-collapsed) .atc { visibility:
   .controls { top: 58px; bottom: 8px; width: min(320px, calc(100vw - 42px)); }
   .drawer-tab { top: 66px; width: 42px; }
   .hud-toggle { top: 8px; right: 8px; }
+  .fullscreen-toggle { top: 8px; right: 66px; }
   .telemetry { top: 58px; right: 8px; width: min(230px, calc(100vw - 16px)); max-height: 41vh; padding: 8px 9px; }
   .atc { right: 8px; bottom: 8px; width: min(230px, calc(100vw - 16px)); max-height: 30vh; padding: 8px 9px; }
   .metric { gap: 5px; padding: 5px 0; font-size: 9px; }

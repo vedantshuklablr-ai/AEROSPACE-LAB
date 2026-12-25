@@ -2,10 +2,10 @@
 function buildAeroWorld(THREE,renderer) {
   const T=THREE;
   const scene=new T.Scene();
-  scene.fog=new T.FogExp2(0xd2b9a0,.00025);
+  scene.fog=new T.FogExp2(0xc3d0d6,.00008);
   const camera=new T.PerspectiveCamera(43,1,.2,6500);
-  const hemi=new T.HemisphereLight(0xc9ced0,0x655f4f,1.18);scene.add(hemi);
-  const sun=new T.DirectionalLight(0xffedcf,3.05);
+  const hemi=new T.HemisphereLight(0xdce8f0,0x515d50,1.18);scene.add(hemi);
+  const sun=new T.DirectionalLight(0xfff5e6,2.65);
   sun.position.set(-250,480,180);sun.castShadow=true;
   sun.shadow.mapSize.set(1024,1024);
   Object.assign(sun.shadow.camera,{left:-500,right:500,top:400,bottom:-400,near:1,far:1500});
@@ -17,7 +17,7 @@ function buildAeroWorld(THREE,renderer) {
     if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color,...extra}));
     return mats.get(key);
   }
-  const C={grass:0x625e49,grass2:0x77715b,asphalt:0x22262b,concrete:0x89877e,
+  const C={grass:0x526149,grass2:0x68745b,asphalt:0x34393d,concrete:0x777d7a,
     white:0xe6e4de,yellow:0xd4a017,steel:0x535b5c,roof:0x363a39,
     glass:0x42565b,dark:0x252827,blue:0x53656a,orange:0xc56c38};
   function canvasTexture(draw,repeatX=1,repeatY=1,color=false){
@@ -56,32 +56,33 @@ function buildAeroWorld(THREE,renderer) {
       bumpScale:name==="runway"?.065:.04,metalness,roughness,envMapIntensity:.65}));
   }
   makeSurface("runway",C.asphalt,[48,3],186,34,.04,.91);
-  makeSurface("concrete",C.concrete,[5,3],146,25,.16,.72,true);
+  makeSurface("concrete",C.concrete,[24,12],146,25,.16,.72,true);
   makeSurface("steel",C.steel,[4,2],136,24,.68,.48,true);
   makeSurface("aluminum",C.white,[4,2],192,30,.72,.29,true);
   const groundCanvas=document.createElement("canvas");groundCanvas.width=groundCanvas.height=512;
-  const groundCtx=groundCanvas.getContext("2d");groundCtx.fillStyle="#4d573e";groundCtx.fillRect(0,0,512,512);
-  for(let i=0;i<14;i++){
-    const y=i*39;groundCtx.fillStyle=i%2?"rgba(110,104,80,.18)":"rgba(24,31,23,.10)";
-    groundCtx.fillRect(0,y,512,18);
+  const groundCtx=groundCanvas.getContext("2d"),groundImage=groundCtx.createImageData(512,512);
+  for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+    const wave=Math.sin(x*.027+Math.sin(y*.018))*Math.cos(y*.021+x*.009);
+    let noise=Math.sin(x*12.9898+y*78.233)*43758.5453;noise-=Math.floor(noise);
+    const green=78+wave*7+(noise-.5)*13,index=(y*512+x)*4;
+    groundImage.data[index]=Math.max(0,Math.min(255,green*.70));
+    groundImage.data[index+1]=Math.max(0,Math.min(255,green));
+    groundImage.data[index+2]=Math.max(0,Math.min(255,green*.62));
+    groundImage.data[index+3]=255;
   }
-  for(let i=0;i<360;i++){
-    const x=(i*137.5)%512,y=(i*83.7)%512,r=2+(i*7%19);
-    groundCtx.fillStyle=i%3?"rgba(110,104,80,.20)":"rgba(37,43,31,.16)";
-    groundCtx.beginPath();groundCtx.arc(x,y,r,0,Math.PI*2);groundCtx.fill();
-  }
+  groundCtx.putImageData(groundImage,0,0);
   const groundMap=new T.CanvasTexture(groundCanvas);groundMap.colorSpace=T.SRGBColorSpace;
-  groundMap.wrapS=groundMap.wrapT=T.RepeatWrapping;groundMap.repeat.set(18,18);groundMap.anisotropy=4;
-  const groundRough=canvasTexture(grainCanvas(225,25,53),18,18);
-  const groundBump=canvasTexture(grainCanvas(132,72,81),18,18);
+  groundMap.wrapS=groundMap.wrapT=T.RepeatWrapping;groundMap.repeat.set(72,72);groundMap.anisotropy=4;
+  const groundRough=canvasTexture(grainCanvas(225,25,53),72,72);
+  const groundBump=canvasTexture(grainCanvas(132,72,81),72,72);
   surfaceMats.set(C.grass,new T.MeshStandardMaterial({color:0xffffff,map:groundMap,
     roughnessMap:groundRough,bumpMap:groundBump,bumpScale:.07,roughness:.92,metalness:0}));
   const environmentCanvas=document.createElement("canvas");
   environmentCanvas.width=1024;environmentCanvas.height=512;
   const envctx=environmentCanvas.getContext("2d");
   const envGradient=envctx.createLinearGradient(0,0,0,512);
-  envGradient.addColorStop(0,"#2b3d54");envGradient.addColorStop(.56,"#8b9698");
-  envGradient.addColorStop(.82,"#d9b89c");envGradient.addColorStop(1,"#746d59");
+  envGradient.addColorStop(0,"#2b3d54");envGradient.addColorStop(.56,"#8b9fa9");
+  envGradient.addColorStop(.82,"#c3d0d2");envGradient.addColorStop(1,"#687669");
   envctx.fillStyle=envGradient;envctx.fillRect(0,0,1024,512);
   const sunGlow=envctx.createRadialGradient(770,176,2,770,176,145);
   sunGlow.addColorStop(0,"rgba(255,246,212,.96)");sunGlow.addColorStop(.12,"rgba(255,228,177,.75)");
@@ -99,13 +100,13 @@ function buildAeroWorld(THREE,renderer) {
     vertexShader:`varying vec3 vDirection;void main(){vDirection=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader:`varying vec3 vDirection;uniform vec3 uSun;uniform float uDusk;uniform float uNight;
       void main(){vec3 d=normalize(vDirection);float h=clamp(d.y,0.0,1.0);
-      vec3 day=mix(vec3(.851,.722,.612),vec3(.168,.239,.329),smoothstep(0.0,1.0,h));
+      vec3 day=mix(vec3(.72,.81,.84),vec3(.16,.31,.46),smoothstep(0.0,1.0,h));
       vec3 dusk=mix(vec3(.74,.49,.31),vec3(.19,.25,.30),smoothstep(0.0,1.0,h));
       vec3 col=mix(day,dusk,uDusk);col=mix(col,vec3(.015,.027,.075),uNight);
       float sunDot=max(dot(d,normalize(uSun)),0.0);
       float halo=pow(sunDot,26.0)*(1.0-uNight);float disk=smoothstep(.9992,.9997,sunDot)*(1.0-uNight);
       col+=vec3(1.0,.70,.40)*halo*.75+vec3(1.0,.89,.69)*disk*4.0;
-      float haze=pow(1.0-max(d.y,0.0),5.0);col=mix(col,mix(vec3(.82,.72,.61),vec3(.72,.48,.30),uDusk),haze*.24*(1.0-uNight));
+      float haze=pow(1.0-max(d.y,0.0),5.0);col=mix(col,mix(vec3(.72,.79,.79),vec3(.72,.48,.30),uDusk),haze*.18*(1.0-uNight));
       gl_FragColor=vec4(col,1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>}`});
@@ -219,16 +220,24 @@ function buildAeroWorld(THREE,renderer) {
     beam([x,1.2,z],[x,1.2,z+2.2],.08,C.steel);
     cyl(x,1.2,z+2.2,.09,.09,.1,C.yellow,scene,8).rotation.x=Math.PI/2;
   }
-  for(let i=0;i<18;i++){
-    const x=-2300+i*270,z=i%2?2650:-2650;
-    const hill=cyl(x,60,z,0,125+(i*37%120),120+(i*19%150),i%3?C.grass2:C.grass,scene,7);
-    hill.scale.z=2.1;hill.rotation.y=i*.31;hill.castShadow=false;hill.receiveShadow=false;
+  for(const [z,phase] of [[2650,0],[-2650,1.7]]){
+    const ridge=new T.Shape();ridge.moveTo(-3300,-.4);
+    for(let x=-3300;x<=3300;x+=70){
+      const height=14+17*Math.sin(x*.0016+phase)+8*Math.sin(x*.004+phase*.9)+4*Math.cos(x*.009+phase);
+      ridge.lineTo(x,Math.max(6,height));
+    }
+    ridge.lineTo(3300,-.4);ridge.lineTo(-3300,-.4);
+    const terrain=new T.ExtrudeGeometry(ridge,{depth:220,bevelEnabled:true,
+      bevelSegments:3,steps:1,bevelSize:8,bevelThickness:5,curveSegments:5});
+    terrain.translate(0,0,z-110);
+    const distantTerrain=mesh(terrain,C.grass2,scene,{side:T.DoubleSide});
+    distantTerrain.castShadow=false;distantTerrain.receiveShadow=false;
   }
   for(let i=0;i<48;i++){
-    const x=-2900+i*124,h=24+(i*47%82),z=i%2?2750:-2750;
-    const building=box(x,h/2-1,z,48,h,42,i%4?0x718398:0x8995a1);
+    const x=-2900+i*124,h=18+(i*47%44),z=i%2?2750:-2750,width=56+(i*13%42);
+    const building=box(x,h/2-1,z,width,h,52,i%4?0x59645c:0x6c7672);
     building.castShadow=false;building.receiveShadow=false;
-    if(i%7===0)box(x,h+4,z,19,9,24,C.glass);
+    if(i%7===0)box(x,h+1.5,z,width*.48,3,24,0x4b5d61);
   }
   // Factory high bay, open front, structural beams and assembly floor.
   const fx=-310,fz=-143;
@@ -479,7 +488,7 @@ function buildAeroWorld(THREE,renderer) {
     {id:"camera-settings",label:"Camera Settings",x:0,z:240,radius:520}
   ];
   const airportMarkers=[],boardingBridges=[];
-  const asphaltMat=mat(0x30363a,{roughness:.92});
+  const asphaltMat=mat(0x3b4144,{roughness:.92});
   const apronMat=surfaceMats.get(C.concrete);
   const glassMat=mat(0x31535b,{metalness:.32,roughness:.24,transparent:true,opacity:.88});
   const roofGardenMat=mat(0x526d46,{roughness:.94});
@@ -539,6 +548,21 @@ function buildAeroWorld(THREE,renderer) {
     box(centerX,7.2,centerZ,width+7,3.8,depth+6,glassMat);
     box(centerX,9.25,centerZ,width+14,.5,depth+12,0x293d3b);
     box(centerX,9.55,centerZ,width+11,.12,depth+9,roofGardenMat);
+    const facadeMaterial=0x34464c;
+    for(const side of [-1,1]){
+      const facadeZ=centerZ+side*(depth*.5+3.1);
+      for(let x=centerX-width*.48;x<=centerX+width*.48;x+=10)
+        box(x,4.6,facadeZ,.16,8.5,.22,facadeMaterial).castShadow=false;
+      for(const y of [1.3,3.4,5.5,7.6])
+        box(centerX,y,facadeZ,width,.14,.24,facadeMaterial).castShadow=false;
+    }
+    for(const side of [-1,1]){
+      const facadeX=centerX+side*(width*.5+3.1);
+      for(let z=centerZ-depth*.46;z<=centerZ+depth*.46;z+=9)
+        box(facadeX,4.6,z,.22,8.5,.16,facadeMaterial).castShadow=false;
+      for(const y of [1.3,3.4,5.5,7.6])
+        box(facadeX,y,centerZ,.24,.14,depth,facadeMaterial).castShadow=false;
+    }
     for(const x of [-.42,-.22,0,.22,.42]){
       const xx=centerX+x*width;
       box(xx,4.5,centerZ,1.6,8.7,depth-8,0x4c7370).castShadow=false;
@@ -565,8 +589,8 @@ function buildAeroWorld(THREE,renderer) {
     }
     sign(name+"  ·  BLR",centerX,12.5,centerZ+depth*.5+1,Math.min(width*.55,100),6);
   }
-  terminal(-155,235,250,74,"TERMINAL 1",0x8c7043);
-  terminal(205,334,290,86,"TERMINAL 2",0x829179);
+  terminal(-155,235,250,74,"TERMINAL 1",0x6e6753);
+  terminal(205,334,290,86,"TERMINAL 2",0x6b776b);
   // Landscaped roof gardens and campus tree belts are instanced for low draw-call cost.
   const treeTrunkGeo=new T.CylinderGeometry(.28,.48,5,5);
   const treeCanopyGeo=new T.SphereGeometry(2.8,7,5);
@@ -838,19 +862,19 @@ function buildAeroWorld(THREE,renderer) {
     return level in defaultQuality?level:"medium";
   }
   let craneX=fx,dayLevel=1,duskLevel=0,nightLevel=0;
-  const fogDay=new T.Color(0xd2b9a0),fogDusk=new T.Color(0xc5a080),fogNight=new T.Color(0x17212b);
+  const fogDay=new T.Color(0xc3d0d6),fogDusk=new T.Color(0xc5a080),fogNight=new T.Color(0x17212b);
   function update(t,lighting,aircraft,craneRunning=true,dt=1/60){
     const targetNight=lighting==="Night"?1:0,targetDusk=lighting==="Dusk"?1:0,
       rate=1-Math.exp(-Math.max(0,dt)*1.8);
     nightLevel+= (targetNight-nightLevel)*rate;duskLevel+=(targetDusk-duskLevel)*rate;
     dayLevel=1-nightLevel-duskLevel;
-    sun.intensity=dayLevel*3.05+duskLevel*1.15+nightLevel*.12;
+    sun.intensity=dayLevel*2.65+duskLevel*1.15+nightLevel*.12;
     hemi.intensity=dayLevel*1.18+duskLevel*.78+nightLevel*.35;
     sun.color.set(0xfff0d1).lerp(new T.Color(0xffa969),duskLevel)
       .lerp(new T.Color(0x7487b5),nightLevel);
     sun.position.set(-280,dayLevel*235+duskLevel*105+nightLevel*42,165);
     scene.fog.color.copy(fogDay).lerp(fogDusk,duskLevel).lerp(fogNight,nightLevel);
-    scene.fog.density=dayLevel*.00030+duskLevel*.00040+nightLevel*.00022;
+    scene.fog.density=dayLevel*.00010+duskLevel*.00028+nightLevel*.00008;
     sky.position.copy(camera.position);
     sky.material.uniforms.uSun.value.copy(sun.position).normalize();
     sky.material.uniforms.uDusk.value=duskLevel;sky.material.uniforms.uNight.value=nightLevel;

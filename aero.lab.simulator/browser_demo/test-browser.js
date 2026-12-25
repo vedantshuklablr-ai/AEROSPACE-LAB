@@ -31,7 +31,7 @@ class Element{
   getBoundingClientRect(){return {left:0,top:0,width:1440,height:900}}
   click(){if(this.onclick)this.onclick()}
 }
-const elements=new Map(),downloads=[],urls=new Map(),windowListeners={};
+const elements=new Map(),downloads=[],urls=new Map(),windowListeners={},documentListeners={};
 let rendererRef;
 const modeButtons=["3d","blueprint","overview","3d","blueprint","overview"].map(view=>{
   const button=new Element("view-mode");button.dataset.view=view;return button;
@@ -46,12 +46,21 @@ TestURL.revokeObjectURL=()=>{};
 class Renderer{constructor(){this.domElement=new Element("canvas");this.shadowMap={};rendererRef=this;this.renderCount=0}
   setPixelRatio(value){this.pixelRatio=value}setSize(width,height){this.size=[width,height]}
   render(){this.renderCount++}resetState(){}dispose(){}}
-const sandbox={THREE:{...three,WebGLRenderer:Renderer},document:{getElementById:element,
+const documentMock={getElementById:element,
   querySelectorAll:selector=>selector===".view-mode"?modeButtons:
     selector==="#airportNav [data-location]"?element("airportNav").children:[],
   createElement:tag=>{const e=new Element(tag);e.tagName=String(tag).toUpperCase();
     if(e.tagName==="A")e.click=()=>downloads.push({name:e.download,blob:urls.get(e.href)});return e},
-  body:{classList:(()=>{const s=new Set(["hud-collapsed"]);return {toggle:n=>{if(s.has(n)){s.delete(n);return false}s.add(n);return true},contains:n=>s.has(n)}})()}},
+  addEventListener:(name,fn)=>{documentListeners[name]=fn},
+  body:{classList:(()=>{const s=new Set(["hud-collapsed"]);return {toggle:n=>{if(s.has(n)){s.delete(n);return false}s.add(n);return true},contains:n=>s.has(n)}})()},
+  fullscreenElement:null};
+documentMock.documentElement={requestFullscreen:async()=>{
+  documentMock.fullscreenElement=documentMock.documentElement;documentListeners.fullscreenchange();
+}};
+documentMock.exitFullscreen=async()=>{
+  documentMock.fullscreenElement=null;documentListeners.fullscreenchange();
+};
+const sandbox={THREE:{...three,WebGLRenderer:Renderer},document:documentMock,
   window:{addEventListener:(name,fn)=>{windowListeners[name]=fn}},
   innerWidth:1440,innerHeight:900,devicePixelRatio:1,
   requestAnimationFrame:fn=>{nextFrame=fn},setTimeout:()=>0,clearTimeout(){},
@@ -101,6 +110,10 @@ for(const location of element("airportNav").children){
 }
 element("camera").value="ATC";element("cameraReset").click();
 assert.equal(element("camera").value,"Free","camera reset returns to free orbit");
+await element("fullscreenToggle").onclick();
+assert.equal(element("fullscreenToggle").textContent,"EXIT FULL","fullscreen button enters fullscreen");
+await element("fullscreenToggle").onclick();
+assert.equal(element("fullscreenToggle").textContent,"FULL","fullscreen button exits fullscreen");
 element("quality").value="low";element("quality").onchange();
 assert.equal(rendererRef.shadowMap.enabled,false,"low graphics disables shadow maps");
 element("quality").value="high";element("quality").onchange();

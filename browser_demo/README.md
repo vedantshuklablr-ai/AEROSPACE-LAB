@@ -16,6 +16,8 @@ operations or air-traffic control. Day, dusk and night lighting, plus low,
 medium and high rendering quality, are available in Airfield & weather.
 `HUD +` reveals flight telemetry and tower traffic. The header reports frame
 rate and rendered triangles, and resolution adapts after sustained slow frames.
+`FULL` toggles browser fullscreen. If WebGL is interrupted, rendering pauses and
+resumes automatically when the browser restores the graphics context.
 
 ## Flight and airfield controls
 
