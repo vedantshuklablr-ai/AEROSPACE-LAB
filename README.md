@@ -1,10 +1,15 @@
 # AeroLab aerospace operations simulator
 
 AeroLab is a browser-based 3D airport and maintenance operations demo. Its
-aviation workstation shows a procedural maintenance hangar, service bays,
-apron, ATC tower, Runway 09/27, animated ground equipment, and a five-aircraft fleet.
+aviation workstation includes an approximate, procedural BLR-inspired airport
+with parallel runways, two garden-style terminals, taxiways, aprons, cargo,
+parking, an ATC tower, civilian MRO hangars, moving demo aircraft and ground
+vehicles, and a five-aircraft simulation fleet. The airport plan is illustrative,
+not surveyed or intended for navigation.
 The Three.js assets are included locally, so the site does not need Isaac Sim,
 an NVIDIA GPU, a build server, or external assets to start.
+
+**Airport identity:** Kempegowda International Airport · Bengaluru · BLR / VOBL
 
 **Live site:** [browserdemo-theta.vercel.app](https://browserdemo-theta.vercel.app/)
 
@@ -130,4 +135,3 @@ exts/aero.lab.simulator/         Isaac Sim extension
 
 The browser physics are an educational approximation. They do not connect to
 Isaac Sim, PhysX, PX4, ArduPilot, or real aircraft hardware.
-

@@ -4,21 +4,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101c2b">
-  <title>AeroLab | MRO and Flight Test</title>
+  <meta name="description" content="AeroLab BLR — interactive, approximate 3D visualization of Kempegowda International Airport, Bengaluru.">
+  <title>AeroLab | BLR Airport Visualization</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="hud-collapsed">
   <div id="viewport" aria-label="Interactive 3D aerospace airfield"></div>
+  <canvas id="blueprint" aria-label="Interactive top-down schematic airport blueprint" hidden></canvas>
   <header class="glass brand">
     <div class="mark">AL</div>
-    <div><div class="eyebrow">MRO / FLIGHT TEST</div><h1>AeroLab</h1></div>
-    <span class="airport-tag">RWY 09/27 · QNH 1013</span>
+    <div><div class="eyebrow">KEMPEGOWDA INTERNATIONAL</div><h1>AeroLab <span class="brand-code">BLR / VOBL</span></h1></div>
+    <span class="airport-tag">BENGALURU · KARNATAKA · INDIA</span>
     <span id="live" class="pill status-good"><i></i> SIM LIVE</span>
+    <span id="viewStatus" class="pill">3D AIRPORT</span>
     <span id="engineStatus" class="pill engine-local"><i></i>ENGINE: LOCAL REAL-TIME</span>
+    <span id="performance" class="performance" aria-live="polite">— FPS</span>
   </header>
-  <button id="panelToggle" class="drawer-tab" type="button" aria-controls="opsPanel" aria-expanded="false">OPS ›</button>
+  <nav class="view-switcher" aria-label="Airport viewing mode">
+    <button type="button" class="view-mode active" data-view="3d" aria-pressed="true">3D AIRPORT</button>
+    <button type="button" class="view-mode" data-view="blueprint" aria-pressed="false">BLUEPRINT</button>
+    <button type="button" class="view-mode" data-view="overview" aria-pressed="false">OVERVIEW</button>
+  </nav>
+  <button id="panelToggle" class="drawer-tab" type="button" aria-controls="opsPanel" aria-expanded="false" aria-label="Open operations controls">OPS ›</button>
+  <button id="fullscreenToggle" class="fullscreen-toggle" type="button" aria-label="Enter fullscreen" aria-pressed="false">FULL</button>
   <button id="hudToggle" class="hud-toggle" type="button" aria-controls="telemetryPanel atcPanel" aria-expanded="false">HUD +</button>
-  <aside id="opsPanel" class="glass controls" aria-label="Operations controls">
+  <aside id="opsPanel" class="glass controls" aria-label="Operations controls" aria-hidden="true">
+    <details open>
+      <summary>BLR airport navigation</summary>
+      <div class="nav-mode-buttons" aria-label="Airport viewing mode">
+        <button type="button" class="view-mode active" data-view="3d" aria-pressed="true">3D</button>
+        <button type="button" class="view-mode" data-view="blueprint" aria-pressed="false">PLAN</button>
+        <button type="button" class="view-mode" data-view="overview" aria-pressed="false">OVERVIEW</button>
+      </div>
+      <div id="airportNav" class="airport-nav" aria-label="Airport locations"></div>
+      <p class="hint nav-note">Demonstration layout · approximate, not for navigation</p>
+    </details>
     <details>
       <summary>Fleet &amp; maintenance</summary>
       <div class="section">
@@ -36,6 +56,19 @@
         <div class="row"><button id="gantry">Stop Gantry Crane</button><button id="send">Send to runway</button></div>
       </div>
     </details>
+    <details id="cameraDetails">
+      <summary>Camera settings</summary>
+      <div class="section">
+        <label for="camera">Simulation camera</label>
+        <select id="camera"><option value="Free">Free Orbit</option><option value="Warehouse">Maintenance Hangar</option>
+          <option value="ATC">Control Tower</option><option value="Chase">Aircraft Chase</option>
+          <option value="Cockpit">Cockpit FPV</option><option value="Wingtip">Wingtip / Gear-Cam</option>
+          <option value="Spotter">Runway Spotter</option><option value="Overview">Airport Overview</option></select>
+        <button id="cameraReset" type="button">Reset camera view</button>
+        <div class="camera-grid" id="cameraButtons" aria-label="Camera presets"></div>
+        <p class="hint">Drag to orbit · Shift+drag to pan · Scroll to zoom<br>Camera keys 1–7</p>
+      </div>
+    </details>
     <details>
       <summary>Flight operations</summary>
       <div class="section">
@@ -43,19 +76,15 @@
         <label for="power">Throttle <b id="throttle">0%</b></label>
         <input type="range" id="power" min="0" max="100" value="0">
         <p class="hint">W/S pitch · A/D bank · Q/E yaw<br>Space/Shift throttle · B brakes</p>
-        <label for="camera">Camera</label>
-        <select id="camera"><option value="Free">Free Orbit</option><option value="Warehouse">Warehouse Interior</option>
-          <option value="ATC">ATC Tower View</option><option value="Chase">Chase Cam</option>
-          <option value="Cockpit">Cockpit FPV</option><option value="Wingtip">Wingtip / Gear-Cam</option>
-          <option value="Spotter">Runway Threshold Spotter</option></select>
-        <div class="camera-grid" id="cameraButtons" aria-label="Camera presets"></div>
       </div>
     </details>
-    <details>
+    <details id="environmentDetails">
       <summary>Airfield &amp; weather</summary>
       <div class="section">
         <label for="lighting">Lighting</label>
         <select id="lighting"><option>Day</option><option>Dusk</option><option>Night</option></select>
+        <label for="quality">Graphics quality</label>
+        <select id="quality"><option value="low">Low · battery-friendly</option><option value="medium" selected>Medium · balanced</option><option value="high">High · detailed</option></select>
         <label for="gravity">Gravity</label>
         <select id="gravity"><option value="9.81">Earth</option><option value="3.72">Mars</option>
           <option value="1.62">Moon</option><option value="0">0G</option></select>
@@ -63,26 +92,14 @@
         <p id="wind" class="hint">Wind 270° / 8 kt</p>
       </div>
     </details>
-    <details>
-      <summary>Optional local backend</summary>
-      <div class="section">
-        <label for="backendKind">Backend adapter</label>
-        <select id="backendKind"><option value="cpp">C++ physics bridge</option>
-          <option value="java">Java ATC bridge</option><option value="python">Python analytics bridge</option></select>
-        <label for="backendUrl">Local bridge URL</label>
-        <input id="backendUrl" type="url" value="http://127.0.0.1:8765" autocomplete="url">
-        <div class="row"><button id="backendConnect">Connect</button><button id="backendDisconnect" disabled>Disconnect</button></div>
-        <p class="hint">The browser simulation stays local. Connect checks an explicitly started HTTP bridge at /health.</p>
-      </div>
-    </details>
     <div class="section footer">
       <div class="row"><button id="pause">Pause</button><button id="reset">Reset all</button></div>
       <button id="export">Export CSV + safety report</button>
-      <p class="hint">Drag to orbit · Shift+drag to pan · Scroll to zoom<br>Camera keys 1–7</p>
+      <p class="hint">Civil airport visualization · approximate site layout</p>
     </div>
   </aside>
-  <aside id="telemetryPanel" class="glass telemetry" aria-label="Live telemetry">
-    <div class="eyebrow">FLIGHT DATA</div><h2>Aircraft state</h2>
+  <aside id="telemetryPanel" class="glass telemetry" aria-label="Live telemetry" aria-hidden="true">
+    <div class="eyebrow">FLIGHT DATA · <span id="cameraStatus">FREE ORBIT</span></div><h2>Aircraft state</h2>
     <div class="metric"><span>TAS / GS</span><strong id="speed">—</strong></div>
     <div class="metric"><span>ALT / AGL</span><strong id="alt">—</strong></div>
     <div class="metric"><span>HDG</span><strong id="heading">—</strong></div>
@@ -92,7 +109,7 @@
     <div class="metric"><span>CTRL</span><strong id="mode">AUTO</strong></div>
     <canvas id="map" width="360" height="200" aria-label="Airfield traffic map"></canvas>
   </aside>
-  <aside id="atcPanel" class="glass atc" aria-label="Air traffic control">
+  <aside id="atcPanel" class="glass atc" aria-label="Air traffic control" aria-hidden="true">
     <div class="eyebrow">GROUND / TOWER</div>
     <div class="row atc-head"><h2>ATC</h2><span id="runway" class="pill">CLEAR</span></div>
     <div class="metric"><span>RWY 09/27</span><strong id="owner">—</strong></div>
@@ -105,7 +122,10 @@
     <div class="cockpit-horizon"><i></i><span>— 0° —</span><i></i></div>
     <div class="cockpit-rail"></div>
   </div>
-  <div id="error" hidden>WebGL could not start. Enable hardware acceleration in Chrome and reload.</div>
+  <div id="error" role="alert" aria-live="assertive" hidden>
+    <p id="errorMessage">3D graphics could not initialize.</p>
+    <button id="retryGraphics" type="button">Retry graphics</button>
+  </div>
   <script>
     (()=>{const warn=console.warn.bind(console);console.warn=(...args)=>{
       if(typeof args[0]==="string"&&args[0].startsWith('Scripts "build/three.js" and "build/three.min.js" are deprecated'))return;
@@ -117,8 +137,6 @@
   <script src="operations.js"></script>
   <script src="mission.js"></script>
   <script src="world.js"></script>
-  <script src="backend_adapter.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
-
